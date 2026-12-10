@@ -319,6 +319,11 @@ code {
   font-weight: 650;
 }
 
+.step,
+#main {
+  scroll-margin-top: 80px;
+}
+
 .sub {
   margin-top: 4px;
   color: var(--muted);
@@ -571,6 +576,7 @@ summary:focus-visible,
   color: #f2c78a;
   padding-left: 14px;
   position: relative;
+  overflow-wrap: anywhere;
 }
 
 .warnings li::before {
@@ -592,6 +598,7 @@ summary:focus-visible,
   border-radius: 12px;
   font-size: 13px;
   border: 1px solid transparent;
+  overflow-wrap: anywhere;
 }
 
 .alert-warn {
@@ -1081,6 +1088,7 @@ fieldset .field {
   border: 1px solid var(--line-strong);
   color: var(--text);
   font-size: 13px;
+  overflow-wrap: anywhere;
   box-shadow: 0 20px 40px -20px rgba(0, 0, 0, 0.9);
 }
 
@@ -1169,12 +1177,30 @@ fieldset .field {
 @media (max-width: 400px) {
   .topbar-inner {
     height: 58px;
+    gap: 10px;
+  }
+
+  .brand {
+    gap: 8px;
+    flex: none;
+  }
+
+  .brand-text {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .pill {
+    padding: 6px 9px;
+    gap: 6px;
+    min-width: 0;
   }
 
   #engineText {
-    max-width: 92px;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .hero-actions .btn {
