@@ -3,6 +3,7 @@
   "use strict";
 
   var DRAFT_KEY = "fms.draft";
+  var JOB_KEY = "fms.job";
   var POLL_MS = 1500;
 
   var WORKSHOP_KEYS = [
@@ -319,6 +320,46 @@
     if (typeof draft.wiring === "boolean") el.optWiring.checked = draft.wiring;
   }
 
+  /* ---------- last job ---------- */
+
+  function rememberJob(jobId, startedAt) {
+    try {
+      localStorage.setItem(
+        JOB_KEY,
+        JSON.stringify({ id: jobId, startedAt: startedAt || Date.now() })
+      );
+    } catch (err) {
+      /* storage can be blocked; the app still works */
+    }
+  }
+
+  function savedJob() {
+    var raw = null;
+    try {
+      raw = localStorage.getItem(JOB_KEY);
+    } catch (err) {
+      return null;
+    }
+    if (!raw) return null;
+    var job = null;
+    try {
+      job = JSON.parse(raw);
+    } catch (err) {
+      return null;
+    }
+    if (!job || typeof job.id !== "string" || !job.id) return null;
+    var startedAt = typeof job.startedAt === "number" ? job.startedAt : 0;
+    return { id: job.id, startedAt: startedAt };
+  }
+
+  function forgetJob() {
+    try {
+      localStorage.removeItem(JOB_KEY);
+    } catch (err) {
+      /* ignore */
+    }
+  }
+
   /* ---------- status ---------- */
 
   function loadStatus() {
@@ -563,10 +604,11 @@
     el.buildBtn.classList.toggle("is-busy", busy);
   }
 
-  function startTimer() {
+  function startTimer(from) {
     stopTimer();
-    state.startTs = Date.now();
-    el.elapsed.textContent = "Elapsed 0:00";
+    var start = typeof from === "number" && from > 0 && from <= Date.now() ? from : Date.now();
+    state.startTs = start;
+    el.elapsed.textContent = "Elapsed " + fmtDuration(Date.now() - start);
     state.tickTimer = setInterval(function () {
       el.elapsed.textContent = "Elapsed " + fmtDuration(Date.now() - state.startTs);
     }, 1000);
@@ -701,7 +743,7 @@
     el.jobError.textContent = "";
   }
 
-  function finish(snapshot) {
+  function finish(snapshot, resumed) {
     if (state.finished) return;
     state.finished = true;
     stopTimer();
@@ -715,11 +757,13 @@
       hideJobError();
       showResult(snapshot.result);
       el.liveStatus.textContent = "Build finished. Your PDF is ready.";
-      toast("Your PDF is ready to download.", false);
-      try {
-        byId("step4").scrollIntoView({ block: "start" });
-      } catch (err) {
-        /* older browsers */
+      toast(resumed ? "Your build finished while you were away." : "Your PDF is ready to download.", false);
+      if (!resumed) {
+        try {
+          byId("step4").scrollIntoView({ block: "start" });
+        } catch (err) {
+          /* older browsers */
+        }
       }
     } else {
       showJobError(snapshot.error || "The build failed.");
@@ -729,6 +773,7 @@
   }
 
   function prepareJob() {
+    forgetJob();
     hideJobError();
     el.resultCard.hidden = true;
     el.resultEmpty.hidden = false;
@@ -749,7 +794,42 @@
 
   function startJob(jobId) {
     state.jobId = jobId;
+    rememberJob(jobId, state.startTs);
     subscribe(jobId);
+  }
+
+  /* ---------- resume after a reload ---------- */
+
+  function resumeJob() {
+    var saved = savedJob();
+    if (!saved) return;
+
+    getJSON("/api/jobs/" + encodeURIComponent(saved.id))
+      .then(function (snapshot) {
+        if (!snapshot) {
+          forgetJob();
+          return;
+        }
+        hideJobError();
+        state.jobId = saved.id;
+        state.finished = false;
+        var running = snapshot.state === "running" || snapshot.state === "queued";
+        setBusy(running);
+        if (running) startTimer(saved.startedAt);
+        updateSnapshot(snapshot);
+        renderLogs(snapshot.logs);
+
+        if (running) {
+          subscribe(saved.id);
+          toast("Reconnected to your running build.", false);
+          return;
+        }
+        finish(snapshot, true);
+      })
+      .catch(function () {
+        forgetJob();
+        toast("The last build is no longer on the server. Start a new build.", true);
+      });
   }
 
   function failStart(err) {
@@ -819,6 +899,7 @@
   }
 
   function buildAnother() {
+    forgetJob();
     stopTimer();
     stopPolling();
     closeEvents();
@@ -918,6 +999,7 @@
     resetProgress();
     loadDraft();
     loadStatus();
+    resumeJob();
   }
 
   if (document.readyState === "loading") {

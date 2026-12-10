@@ -41,7 +41,9 @@ like: cover, contents, workshop pages and landscape wiring pages.
 3. **Choose your manual.** Set the title, then pick the workshop manual, the
    wiring diagrams, or both.
 4. **Build.** The build log streams live. Each page is printed to PDF, then
-   everything is merged. A large manual can take 15 minutes or more.
+   everything is merged. A large manual can take 15 minutes or more. You can
+   reload the page: the app reconnects to the running build. A server restart
+   stops the build, and the app shows it as stopped.
 5. **Download PDF.** One file, ready to read offline.
 
 ### Vehicles made before 2003

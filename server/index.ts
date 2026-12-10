@@ -9,6 +9,7 @@ import {
   JobSnapshot,
   createJob,
   jobs,
+  restoreJobs,
   startJob,
 } from "./jobs";
 import { chromiumStatus, runBuild, runDemo, testPtsConnection } from "./build";
@@ -290,10 +291,17 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`Ford Manual Studio is running at http://localhost:${PORT}`);
-  const status = chromiumStatus();
-  if (!status.ready) {
-    console.warn(status.hint);
-  }
-});
+// Bring back finished and interrupted jobs from the job folders, so a reload
+// or a restart does not lose the build.
+async function start(): Promise<void> {
+  await restoreJobs();
+  server.listen(PORT, HOST, () => {
+    console.log(`Ford Manual Studio is running at http://localhost:${PORT}`);
+    const status = chromiumStatus();
+    if (!status.ready) {
+      console.warn(status.hint);
+    }
+  });
+}
+
+void start();
