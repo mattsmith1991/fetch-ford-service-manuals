@@ -154,10 +154,13 @@ export async function testPtsConnection(
           "Your PTS subscription has expired. Renew it to download manuals, or build the sample manual.",
       };
     }
-    if (!current.startsWith("https://www.fordtechservice.dealerconnection.com")) {
+    if (
+      !current.startsWith("https://www.fordtechservice.dealerconnection.com")
+    ) {
       return {
         ok: false,
-        message: "PTS did not accept these cookies. Collect them again and try once more.",
+        message:
+          "PTS did not accept these cookies. Collect them again and try once more.",
       };
     }
 
@@ -214,7 +217,12 @@ async function downloadModernWorkshop(
   page: Page,
   inputs: PdfInput[]
 ): Promise<number> {
-  reporter.progress("catalog", 0, 0, "Fetching the workshop table of contents...");
+  reporter.progress(
+    "catalog",
+    0,
+    0,
+    "Fetching the workshop table of contents..."
+  );
 
   const tocParams: FetchTreeAndCoverParams = {
     ...params.workshop,
@@ -223,7 +231,10 @@ async function downloadModernWorkshop(
   };
   const { tableOfContents, pageHTML } = await fetchTreeAndCover(tocParams);
 
-  await writeFile(join(dir, "toc.json"), JSON.stringify(tableOfContents, null, 2));
+  await writeFile(
+    join(dir, "toc.json"),
+    JSON.stringify(tableOfContents, null, 2)
+  );
   await writeFile(join(dir, "cover.html"), pageHTML);
 
   const leaves = flattenToc(tableOfContents);
@@ -355,7 +366,10 @@ async function downloadPre2003Workshop(
       inputs.push({ path: filePath, title: document.title });
     } catch (error) {
       failed++;
-      reporter.log("error", `Skipped "${document.title}": ${errorMessage(error)}`);
+      reporter.log(
+        "error",
+        `Skipped "${document.title}": ${errorMessage(error)}`
+      );
     }
   }
 
@@ -426,10 +440,7 @@ async function finishBook(
   );
 
   const title = (options.title || "").trim() || describeManual(params);
-  const subject = [
-    params.workshop.modelYear,
-    params.workshop.bookTitle,
-  ]
+  const subject = [params.workshop.modelYear, params.workshop.bookTitle]
     .filter(Boolean)
     .join(" ");
   const scope = [
@@ -443,8 +454,7 @@ async function finishBook(
   const { pages } = await mergeManualPdfs(inputs, outPath, {
     title,
     subtitle: [subject, scope].filter(Boolean).join(" - "),
-    note:
-      "Downloaded for personal use. Ford service manual content is copyright Ford Motor Company. Do not share this file.",
+    note: "Downloaded for personal use. Ford service manual content is copyright Ford Motor Company. Do not share this file.",
   });
 
   const info = await stat(outPath);
@@ -523,7 +533,11 @@ export async function runBuild(
           "Your PTS subscription has expired. Renew it, or turn off the connection test under advanced parameters."
         );
       }
-      if (!currentUrl.startsWith("https://www.fordtechservice.dealerconnection.com")) {
+      if (
+        !currentUrl.startsWith(
+          "https://www.fordtechservice.dealerconnection.com"
+        )
+      ) {
         throw new Error(
           "PTS did not accept these cookies. Collect them again and try once more."
         );
@@ -599,13 +613,5 @@ export async function runDemo(
 
   reporter.log("info", "Sample sections are ready.");
 
-  return finishBook(
-    reporter,
-    dir,
-    params,
-    options,
-    inputs,
-    startedAt,
-    0
-  );
+  return finishBook(reporter, dir, params, options, inputs, startedAt, 0);
 }

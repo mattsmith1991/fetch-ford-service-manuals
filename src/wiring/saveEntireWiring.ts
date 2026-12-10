@@ -95,7 +95,10 @@ export default async function saveEntireWiring(
         connectorPath
       );
       pdfs.forEach((pdf) =>
-        saved.push({ path: pdf, title: `Connector Views - ${basename(pdf, ".pdf")}` })
+        saved.push({
+          path: pdf,
+          title: `Connector Views - ${basename(pdf, ".pdf")}`,
+        })
       );
     } else if (isLocIndex(doc)) {
       await saveLocIndex(wiringFetchParams, doc, connectorPath);

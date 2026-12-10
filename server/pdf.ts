@@ -46,7 +46,12 @@ function safeText(value: string): string {
     .trim();
 }
 
-function wrap(font: PDFFont, text: string, size: number, maxWidth: number): string[] {
+function wrap(
+  font: PDFFont,
+  text: string,
+  size: number,
+  maxWidth: number
+): string[] {
   const words = safeText(text).split(" ").filter(Boolean);
   const lines: string[] = [];
   let current = "";
@@ -65,10 +70,18 @@ function wrap(font: PDFFont, text: string, size: number, maxWidth: number): stri
   return lines.length ? lines : [""];
 }
 
-function truncate(font: PDFFont, text: string, size: number, maxWidth: number): string {
+function truncate(
+  font: PDFFont,
+  text: string,
+  size: number,
+  maxWidth: number
+): string {
   let value = safeText(text);
   if (font.widthOfTextAtSize(value, size) <= maxWidth) return value;
-  while (value.length > 3 && font.widthOfTextAtSize(`${value}...`, size) > maxWidth) {
+  while (
+    value.length > 3 &&
+    font.widthOfTextAtSize(`${value}...`, size) > maxWidth
+  ) {
     value = value.slice(0, -1);
   }
   return `${value.trim()}...`;
@@ -78,7 +91,14 @@ function drawParagraph(
   page: PDFPage,
   font: PDFFont,
   text: string,
-  options: { x: number; y: number; size: number; maxWidth: number; lineHeight?: number; color?: ReturnType<typeof rgb> }
+  options: {
+    x: number;
+    y: number;
+    size: number;
+    maxWidth: number;
+    lineHeight?: number;
+    color?: ReturnType<typeof rgb>;
+  }
 ): number {
   const { x, maxWidth, size } = options;
   const lineHeight = options.lineHeight ?? size * 1.5;
@@ -100,7 +120,13 @@ async function drawCover(
 ): Promise<void> {
   const { width, height } = page.getSize();
 
-  page.drawRectangle({ x: 0, y: height - 12, width, height: 12, color: ACCENT });
+  page.drawRectangle({
+    x: 0,
+    y: height - 12,
+    width,
+    height: 12,
+    color: ACCENT,
+  });
   page.drawText("FORD MANUAL STUDIO", {
     x: 56,
     y: height - 72,
@@ -139,7 +165,13 @@ async function drawCover(
     font,
     meta.note ||
       "Downloaded for personal use. Ford service manual content is copyright Ford Motor Company.",
-    { x: 56, y: height / 2 + 10, size: 9.5, maxWidth: width - 112, color: MUTED }
+    {
+      x: 56,
+      y: height / 2 + 10,
+      size: 9.5,
+      maxWidth: width - 112,
+      color: MUTED,
+    }
   );
 
   page.drawText(`Generated ${new Date().toISOString().slice(0, 10)}`, {
@@ -165,9 +197,21 @@ function drawContentsPage(
   if (options.first) {
     page.drawText("Contents", { x: 56, y, size: 22, font: bold, color: INK });
     y -= 22;
-    page.drawText(options.pageLabel, { x: 56, y, size: 9.5, font, color: MUTED });
+    page.drawText(options.pageLabel, {
+      x: 56,
+      y,
+      size: 9.5,
+      font,
+      color: MUTED,
+    });
     y -= 26;
-    page.drawRectangle({ x: 56, y, width: width - 112, height: 1, color: LINE });
+    page.drawRectangle({
+      x: 56,
+      y,
+      width: width - 112,
+      height: 1,
+      color: LINE,
+    });
     y -= 26;
   }
 
@@ -220,7 +264,10 @@ function addContentsLink(
  * pdf-lib has no outline API, so write the /Outlines tree by hand.
  * Each section becomes a top-level bookmark that jumps to its first page.
  */
-function addOutline(doc: PDFDocument, entries: { title: string; pageIndex: number }[]): void {
+function addOutline(
+  doc: PDFDocument,
+  entries: { title: string; pageIndex: number }[]
+): void {
   if (!entries.length) return;
 
   const context = doc.context;
@@ -235,7 +282,8 @@ function addOutline(doc: PDFDocument, entries: { title: string; pageIndex: numbe
       Dest: context.obj([pageRef, PDFName.of("Fit")]),
     });
     if (index > 0) item.set(PDFName.of("Prev"), itemRefs[index - 1]);
-    if (index < entries.length - 1) item.set(PDFName.of("Next"), itemRefs[index + 1]);
+    if (index < entries.length - 1)
+      item.set(PDFName.of("Next"), itemRefs[index + 1]);
     context.assign(itemRefs[index], item);
   });
 
@@ -293,10 +341,16 @@ export async function mergeManualPdfs(
   }
 
   for (let i = 0; i < tocPages; i++) {
-    const rows = inputs.slice(i * rowsPerPage, (i + 1) * rowsPerPage).map((input, index) => {
-      const start = startPages[i * rowsPerPage + index] ?? null;
-      return { title: input.title, page: start, pageIndex: start === null ? null : start - 1 };
-    });
+    const rows = inputs
+      .slice(i * rowsPerPage, (i + 1) * rowsPerPage)
+      .map((input, index) => {
+        const start = startPages[i * rowsPerPage + index] ?? null;
+        return {
+          title: input.title,
+          page: start,
+          pageIndex: start === null ? null : start - 1,
+        };
+      });
 
     const tocPage = out.getPage(1 + i);
     const links = drawContentsPage(tocPage, font, bold, rows, {
@@ -333,7 +387,9 @@ export async function mergeManualPdfs(
     out,
     inputs.flatMap((input, index) => {
       const start = startPages[index];
-      return start === null ? [] : [{ title: input.title, pageIndex: start - 1 }];
+      return start === null
+        ? []
+        : [{ title: input.title, pageIndex: start - 1 }];
     })
   );
 
@@ -449,7 +505,9 @@ const SAMPLE_SECTIONS: SampleSection[] = [
       {
         heading: "Grounds",
         intro: "Sample ground points.",
-        body: ["Ground points are shown with the grid reference used in the connector location views."],
+        body: [
+          "Ground points are shown with the grid reference used in the connector location views.",
+        ],
         diagram: true,
       },
     ],
@@ -460,11 +518,29 @@ function samplePage(doc: PDFDocument, title: string) {
   return doc.addPage(A4_PORTRAIT);
 }
 
-function pageHeader(page: PDFPage, font: PDFFont, bold: PDFFont, section: string, heading: string): number {
+function pageHeader(
+  page: PDFPage,
+  font: PDFFont,
+  bold: PDFFont,
+  section: string,
+  heading: string
+): number {
   const { width, height } = page.getSize();
   page.drawRectangle({ x: 0, y: height - 8, width, height: 8, color: ACCENT });
-  page.drawText("SAMPLE DOCUMENT", { x: 56, y: height - 52, size: 8.5, font: bold, color: MUTED });
-  page.drawText(safeText(section), { x: 56, y: height - 68, size: 8.5, font, color: MUTED });
+  page.drawText("SAMPLE DOCUMENT", {
+    x: 56,
+    y: height - 52,
+    size: 8.5,
+    font: bold,
+    color: MUTED,
+  });
+  page.drawText(safeText(section), {
+    x: 56,
+    y: height - 68,
+    size: 8.5,
+    font,
+    color: MUTED,
+  });
   let y = height - 120;
   for (const line of wrap(bold, heading, 22, width - 112)) {
     page.drawText(line, { x: 56, y, size: 22, font: bold, color: INK });
@@ -474,20 +550,41 @@ function pageHeader(page: PDFPage, font: PDFFont, bold: PDFFont, section: string
   return y - 28;
 }
 
-function drawBodyCopy(page: PDFPage, font: PDFFont, bold: PDFFont, sample: SamplePage, y: number): void {
+function drawBodyCopy(
+  page: PDFPage,
+  font: PDFFont,
+  bold: PDFFont,
+  sample: SamplePage,
+  y: number
+): void {
   const { width } = page.getSize();
-  y = drawParagraph(page, font, sample.intro, { x: 56, y, size: 11.5, maxWidth: width - 112 });
+  y = drawParagraph(page, font, sample.intro, {
+    x: 56,
+    y,
+    size: 11.5,
+    maxWidth: width - 112,
+  });
   y -= 10;
 
   for (const paragraph of sample.body) {
-    y = drawParagraph(page, font, paragraph, { x: 56, y, size: 10.5, maxWidth: width - 112 });
+    y = drawParagraph(page, font, paragraph, {
+      x: 56,
+      y,
+      size: 10.5,
+      maxWidth: width - 112,
+    });
     y -= 8;
   }
 
   if (sample.bullets) {
     for (const bullet of sample.bullets) {
       page.drawCircle({ x: 62, y: y + 3.5, size: 1.6, color: ACCENT });
-      y = drawParagraph(page, font, bullet, { x: 74, y, size: 10.5, maxWidth: width - 142 });
+      y = drawParagraph(page, font, bullet, {
+        x: 74,
+        y,
+        size: 10.5,
+        maxWidth: width - 142,
+      });
       y -= 4;
     }
   }
@@ -506,7 +603,13 @@ function drawBodyCopy(page: PDFPage, font: PDFFont, bold: PDFFont, sample: Sampl
       });
     });
     y -= 14;
-    page.drawRectangle({ x: 56, y, width: width - 112, height: 1, color: LINE });
+    page.drawRectangle({
+      x: 56,
+      y,
+      width: width - 112,
+      height: 1,
+      color: LINE,
+    });
     y -= 18;
     for (const row of sample.table.rows) {
       row.forEach((cell, index) => {
@@ -555,7 +658,13 @@ function drawDiagram(page: PDFPage, font: PDFFont, bold: PDFFont): void {
     const lines = wrap(bold, box.label, 9.5, box.w - 16);
     let textY = box.y + box.h / 2 + (lines.length * 12) / 2 - 10;
     for (const line of lines) {
-      page.drawText(line, { x: box.x + 8, y: textY, size: 9.5, font: bold, color: INK });
+      page.drawText(line, {
+        x: box.x + 8,
+        y: textY,
+        size: 9.5,
+        font: bold,
+        color: INK,
+      });
       textY -= 12;
     }
   }
@@ -599,7 +708,10 @@ export async function createSampleSections(
   onProgress?: (done: number, total: number, label: string) => void
 ): Promise<PdfInput[]> {
   const inputs: PdfInput[] = [];
-  const total = SAMPLE_SECTIONS.reduce((sum, section) => sum + section.pages.length, 0);
+  const total = SAMPLE_SECTIONS.reduce(
+    (sum, section) => sum + section.pages.length,
+    0
+  );
   let done = 0;
 
   for (let s = 0; s < SAMPLE_SECTIONS.length; s++) {
@@ -620,7 +732,13 @@ export async function createSampleSections(
         const y = pageHeader(page, font, bold, section.title, sample.heading);
         drawBodyCopy(page, font, bold, sample, y);
         const { height, width } = page.getSize();
-        page.drawRectangle({ x: 56, y: 44, width: width - 112, height: 1, color: LINE });
+        page.drawRectangle({
+          x: 56,
+          y: 44,
+          width: width - 112,
+          height: 1,
+          color: LINE,
+        });
         page.drawText("Sample document generated by Ford Manual Studio", {
           x: 56,
           y: 30,

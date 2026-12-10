@@ -184,7 +184,9 @@ export function sanitizeParams(input: any): ManualParams {
 
   const pre = input.pre_2003;
   if (pre && typeof pre === "object" && pre.alphabeticalIndexURL) {
-    params.pre_2003.alphabeticalIndexURL = String(pre.alphabeticalIndexURL).slice(0, 2000);
+    params.pre_2003.alphabeticalIndexURL = String(
+      pre.alphabeticalIndexURL
+    ).slice(0, 2000);
   }
 
   return params;
@@ -254,7 +256,13 @@ function parseCurl(text: string): ParsedCurl {
 
   const tokens = tokenize(text);
   const headerFlags = new Set(["-H", "--header"]);
-  const bodyFlags = new Set(["-d", "--data", "--data-raw", "--data-binary", "--data-urlencode"]);
+  const bodyFlags = new Set([
+    "-d",
+    "--data",
+    "--data-raw",
+    "--data-binary",
+    "--data-urlencode",
+  ]);
   const methodFlags = new Set(["-X", "--request"]);
 
   for (let i = 1; i < tokens.length; i++) {
@@ -311,7 +319,9 @@ function safeUrl(value: string): URL | null {
 function extractFormBody(text: string): string | undefined {
   for (const line of text.split(/\r?\n/)) {
     const trimmed = line.trim();
-    if (/^[A-Za-z_][\w.]*=[^\s&]*(?:&[A-Za-z_][\w.]*=[^\s&]*)+$/.test(trimmed)) {
+    if (
+      /^[A-Za-z_][\w.]*=[^\s&]*(?:&[A-Za-z_][\w.]*=[^\s&]*)+$/.test(trimmed)
+    ) {
       return trimmed;
     }
   }
@@ -332,7 +342,9 @@ function extractFormBody(text: string): string | undefined {
   for (const line of text.split(/\r?\n/)) {
     const match = line.trim().match(/^([A-Za-z_][\w.]{1,40})\s*[:=]\s*(.*)$/);
     if (match && match[2].trim()) {
-      pairs.push(`${encodeURIComponent(match[1])}=${encodeURIComponent(match[2].trim())}`);
+      pairs.push(
+        `${encodeURIComponent(match[1])}=${encodeURIComponent(match[2].trim())}`
+      );
     }
   }
   return pairs.length >= 2 ? pairs.join("&") : undefined;
@@ -373,7 +385,8 @@ export function parseRequestText(input: string): ParseResult {
   if (!url) {
     return {
       ok: false,
-      error: "Could not find a PTS URL in the pasted text. Copy the request as cURL from DevTools.",
+      error:
+        "Could not find a PTS URL in the pasted text. Copy the request as cURL from DevTools.",
       cookies,
       params,
       warnings,
@@ -394,8 +407,12 @@ export function parseRequestText(input: string): ParseResult {
     body.split("&").forEach((part) => {
       const separator = part.indexOf("=");
       if (separator > 0) {
-        const key = decodeURIComponent(part.slice(0, separator).replace(/\+/g, " "));
-        const value = decodeURIComponent(part.slice(separator + 1).replace(/\+/g, " "));
+        const key = decodeURIComponent(
+          part.slice(0, separator).replace(/\+/g, " ")
+        );
+        const value = decodeURIComponent(
+          part.slice(separator + 1).replace(/\+/g, " ")
+        );
         data[key] = value;
       }
     });
@@ -461,7 +478,10 @@ export function parseRequestText(input: string): ParseResult {
     }
   }
 
-  if (!params.wiring.languageCode || params.wiring.languageCode === DEFAULT_PARAMS.wiring.languageCode) {
+  if (
+    !params.wiring.languageCode ||
+    params.wiring.languageCode === DEFAULT_PARAMS.wiring.languageCode
+  ) {
     if (params.workshop.languageOdysseyCode) {
       params.wiring.languageCode = params.workshop.languageOdysseyCode;
     }
@@ -476,13 +496,22 @@ export function parseRequestText(input: string): ParseResult {
     );
   }
   if (!params.workshop.modelYear) {
-    warnings.push("Model year is missing. Fill it in below so the app picks the right downloader.");
+    warnings.push(
+      "Model year is missing. Fill it in below so the app picks the right downloader."
+    );
   }
   if (!params.workshop.WiringBookCode || !params.wiring.environment) {
-    warnings.push("Wiring details are incomplete. Wiring diagrams may fail to download.");
+    warnings.push(
+      "Wiring details are incomplete. Wiring diagrams may fail to download."
+    );
   }
-  if (params.workshop.modelYear && parseInt(params.workshop.modelYear, 10) < 2003) {
-    warnings.push("This is a pre-2003 vehicle. Set the alphabetical index URL under advanced parameters.");
+  if (
+    params.workshop.modelYear &&
+    parseInt(params.workshop.modelYear, 10) < 2003
+  ) {
+    warnings.push(
+      "This is a pre-2003 vehicle. Set the alphabetical index URL under advanced parameters."
+    );
   }
 
   const summary: ParseSummary = {
@@ -514,7 +543,9 @@ export function validateJob(
   const workshop = params.workshop;
 
   if (!options.workshop && !options.wiring) {
-    errors.push("Select at least one part to download: workshop manual or wiring diagrams.");
+    errors.push(
+      "Select at least one part to download: workshop manual or wiring diagrams."
+    );
   }
 
   const yearKnown = /^\d{4}$/.test(workshop.modelYear);
@@ -528,7 +559,10 @@ export function validateJob(
       if (!workshop.vehicleId) errors.push("Vehicle ID is missing.");
       if (!workshop.book) errors.push("Book code is missing.");
       if (!workshop.bookTitle) errors.push("Book title is missing.");
-    } else if (yearKnown && !/^https?:\/\//i.test(params.pre_2003.alphabeticalIndexURL)) {
+    } else if (
+      yearKnown &&
+      !/^https?:\/\//i.test(params.pre_2003.alphabeticalIndexURL)
+    ) {
       errors.push(
         "For a pre-2003 vehicle, paste the alphabetical index URL under advanced parameters."
       );
@@ -536,9 +570,12 @@ export function validateJob(
   }
 
   if (options.wiring) {
-    if (!workshop.vehicleId) errors.push("Vehicle ID is missing for the wiring diagrams.");
-    if (!workshop.WiringBookCode) errors.push("Wiring book code is missing (WiringBookCode).");
-    if (!params.wiring.environment) errors.push("Wiring environment is missing (wiring.environment).");
+    if (!workshop.vehicleId)
+      errors.push("Vehicle ID is missing for the wiring diagrams.");
+    if (!workshop.WiringBookCode)
+      errors.push("Wiring book code is missing (WiringBookCode).");
+    if (!params.wiring.environment)
+      errors.push("Wiring environment is missing (wiring.environment).");
   }
 
   return errors;
@@ -546,7 +583,9 @@ export function validateJob(
 
 export function describeManual(params: ManualParams): string {
   const year = params.workshop.modelYear || "Vehicle";
-  const title = params.workshop.bookTitle || params.workshop.book || "Service manual";
-  if (title.toLowerCase().includes(String(year).toLowerCase())) return `${title} Service Manual`;
+  const title =
+    params.workshop.bookTitle || params.workshop.book || "Service manual";
+  if (title.toLowerCase().includes(String(year).toLowerCase()))
+    return `${title} Service Manual`;
   return `${year} ${title} Service Manual`;
 }

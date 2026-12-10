@@ -35,11 +35,7 @@ const CONTENT_TYPES: { [extension: string]: string } = {
   ".svg": "image/svg+xml",
 };
 
-function sendJson(
-  res: ServerResponse,
-  status: number,
-  body: unknown
-): void {
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
   const payload = JSON.stringify(body);
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
@@ -81,7 +77,10 @@ async function readJson(req: IncomingMessage): Promise<any> {
   });
 }
 
-async function serveStatic(path: string, res: ServerResponse): Promise<boolean> {
+async function serveStatic(
+  path: string,
+  res: ServerResponse
+): Promise<boolean> {
   const fileName = STATIC_FILES[path];
   if (!fileName) return false;
 
@@ -121,7 +120,8 @@ function streamJobEvents(
     res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   };
 
-  const onProgress = (snapshot: JobSnapshot): void => write("progress", snapshot);
+  const onProgress = (snapshot: JobSnapshot): void =>
+    write("progress", snapshot);
   const onLog = (log: JobLog): void => write("log", log);
   const onDone = (snapshot: JobSnapshot): void => {
     write("done", snapshot);
@@ -186,7 +186,10 @@ async function findJob(id: string): Promise<Job | null> {
 
 export const server = createServer(async (req, res) => {
   const startedAt = Date.now();
-  const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  const url = new URL(
+    req.url || "/",
+    `http://${req.headers.host || "localhost"}`
+  );
   const path = url.pathname;
   const method = req.method || "GET";
 
@@ -255,13 +258,18 @@ export const server = createServer(async (req, res) => {
 
     if (method === "POST" && path === "/api/demo") {
       const body = await readJson(req).catch(() => ({}));
-      const title = String(body.title || "Sample Ford Service Manual").slice(0, 200);
+      const title = String(body.title || "Sample Ford Service Manual").slice(
+        0,
+        200
+      );
       const job = await createJob();
       startJob(job, (current) => runDemo(current, current.dir, title));
       return sendJson(res, 200, { jobId: job.id });
     }
 
-    const jobMatch = path.match(/^\/api\/jobs\/([A-Za-z0-9-]+)(\/events|\/download)?$/);
+    const jobMatch = path.match(
+      /^\/api\/jobs\/([A-Za-z0-9-]+)(\/events|\/download)?$/
+    );
     if (jobMatch) {
       const job = await findJob(jobMatch[1]);
 
@@ -282,7 +290,9 @@ export const server = createServer(async (req, res) => {
       }
 
       if (!job) {
-        return sendJson(res, 404, { error: "Job not found. Start a new build." });
+        return sendJson(res, 404, {
+          error: "Job not found. Start a new build.",
+        });
       }
 
       if (jobMatch[2] === "/events" && method === "GET") {
