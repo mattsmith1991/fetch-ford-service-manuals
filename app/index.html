@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ford Manual Studio</title>
+<meta name="description" content="Pull the full Ford workshop manual and wiring diagrams for your vehicle, then save everything into a single PDF.">
+<meta name="color-scheme" content="dark">
+<link rel="stylesheet" href="/styles.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10v16H5.5A1.5 1.5 0 0 1 4 18.5z"/>
+          <path d="M10 4h8.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H10"/>
+          <path d="M12.6 9.6h4.4M12.6 13h3.2"/>
+        </svg>
+      </span>
+      <span class="brand-text">Ford <strong>Manual Studio</strong></span>
+    </a>
+    <span class="pill" id="enginePill" title="Manual engine status">
+      <span class="dot dot-wait" id="engineDot" aria-hidden="true"></span>
+      <span id="engineText">Checking engine…</span>
+    </span>
+  </div>
+</header>
+
+<div class="container">
+  <section class="hero">
+    <p class="eyebrow">Workshop manuals &middot; wiring diagrams &middot; one file</p>
+    <h1>Your Ford service manual, as one PDF.</h1>
+    <p class="lede">Pull the full workshop manual and wiring diagrams for your vehicle, then save everything into a single PDF.</p>
+    <div class="hero-actions">
+      <button class="btn btn-secondary" id="sampleBtn" type="button">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        Build a sample manual
+      </button>
+      <p class="hint">No PTS subscription needed for the sample.</p>
+    </div>
+    <div class="alert alert-warn" id="engineHint" hidden></div>
+  </section>
+
+  <div class="layout">
+    <main id="main" class="flow">
+
+      <!-- Step 1 -->
+      <section class="card step" id="step1" aria-labelledby="step1-title">
+        <div class="step-head">
+          <span class="step-no" aria-hidden="true">1</span>
+          <div>
+            <h2 id="step1-title">Connect to PTS</h2>
+            <p class="sub">Paste the cookie header from your active PTS session. Ford needs it to serve the manual pages.</p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="cookieInput">PTS cookie string</label>
+          <textarea id="cookieInput" class="mono" rows="4" spellcheck="false" autocomplete="off" placeholder="AKA_A2=...; ASP.NET_SessionId=...; bm_sv=..."></textarea>
+          <p class="field-hint">Cookies stay in this browser tab. They are not saved or stored on disk.</p>
+        </div>
+
+        <div class="row">
+          <button class="btn btn-secondary" id="testBtn" type="button">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+            <span>Test connection</span>
+          </button>
+          <p class="inline-result" id="testResult" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <!-- Step 1b -->
+      <section class="card step" id="step1b" aria-labelledby="step1b-title">
+        <div class="step-head">
+          <span class="step-no" aria-hidden="true">1b</span>
+          <div>
+            <h2 id="step1b-title">Auto-fill from PTS</h2>
+            <p class="sub">Copy the TreeAndCover request from DevTools and paste it here as cURL. This fills every vehicle field for you.</p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="curlInput">PTS request (cURL)</label>
+          <textarea id="curlInput" class="mono" rows="5" spellcheck="false" autocomplete="off" placeholder="curl 'https://www.fordservicecontent.com/Ford_Content/PublicationRuntimeRefreshPTS//publication/prod_1_3_372022/TreeAndCover/workshop/33/~WSLL/12345' -H 'cookie: ...' --data-raw 'vehicleId=12345&modelYear=2022&...'"></textarea>
+          <p class="field-hint">In DevTools &rsaquo; Network, right-click the request &rsaquo; Copy &rsaquo; Copy as cURL.</p>
+        </div>
+
+        <div class="row">
+          <button class="btn btn-secondary" id="parseBtn" type="button">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7"/></svg>
+            <span>Fill vehicle details</span>
+          </button>
+        </div>
+
+        <p class="inline-result err" id="parseError" role="alert" hidden></p>
+        <div class="chips" id="parseSummary" hidden></div>
+        <ul class="warnings" id="parseWarnings" hidden></ul>
+      </section>
+
+      <!-- Step 2 -->
+      <section class="card step" id="step2" aria-labelledby="step2-title">
+        <div class="step-head">
+          <span class="step-no" aria-hidden="true">2</span>
+          <div>
+            <h2 id="step2-title">Choose your manual</h2>
+            <p class="sub">Name the file and pick what to build. Both types land in the same PDF.</p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="titleInput">Document title</label>
+          <input id="titleInput" type="text" autocomplete="off" placeholder="2022 F-150 Workshop Manual" maxlength="140">
+        </div>
+
+        <div class="check-row">
+          <label class="check" for="optWorkshop">
+            <input type="checkbox" id="optWorkshop" checked>
+            <span class="check-box" aria-hidden="true"></span>
+            <span class="check-text"><strong>Workshop manual</strong><small>All service procedures and specifications.</small></span>
+          </label>
+          <label class="check" for="optWiring">
+            <input type="checkbox" id="optWiring" checked>
+            <span class="check-box" aria-hidden="true"></span>
+            <span class="check-text"><strong>Wiring diagrams</strong><small>Diagrams, connector views and location charts.</small></span>
+          </label>
+        </div>
+
+        <details class="advanced">
+          <summary>Manual parameters (advanced)</summary>
+          <p class="sub small">Filled automatically by the cURL import. Edit only when you know the value.</p>
+
+          <fieldset>
+            <legend>Workshop</legend>
+            <div class="grid-2">
+              <div class="field"><label for="f_vehicleId">Vehicle ID</label><input id="f_vehicleId" type="text" autocomplete="off" spellcheck="false"></div>
+              <div class="field"><label for="f_modelYear">Model year</label><input id="f_modelYear" type="text" inputmode="numeric" autocomplete="off"></div>
+              <div class="field"><label for="f_channel">Channel</label><input id="f_channel" type="text" autocomplete="off"></div>
+              <div class="field"><label for="f_book">Book code</label><input id="f_book" type="text" autocomplete="off"></div>
+              <div class="field span-2"><label for="f_bookTitle">Book title</label><input id="f_bookTitle" type="text" autocomplete="off"></div>
+              <div class="field"><label for="f_booktype">Book type</label><input id="f_booktype" type="text" autocomplete="off"></div>
+              <div class="field"><label for="f_country">Country</label><input id="f_country" type="text" autocomplete="off"></div>
+              <div class="field"><label for="f_language">Language</label><input id="f_language" type="text" autocomplete="off"></div>
+              <div class="field"><label for="f_contentmarket">Content market</label><input id="f_contentmarket" type="text" autocomplete="off"></div>
+              <div class="field"><label for="f_contentlanguage">Content language</label><input id="f_contentlanguage" type="text" autocomplete="off"></div>
+              <div class="field"><label for="f_languageOdysseyCode">Language (Odyssey) code</label><input id="f_languageOdysseyCode" type="text" autocomplete="off"></div>
+              <div class="field"><label for="f_searchNumber">Search number</label><input id="f_searchNumber" type="text" autocomplete="off"></div>
+              <div class="field"><label for="f_Vid">Vid</label><input id="f_Vid" type="text" autocomplete="off"></div>
+              <div class="field"><label for="f_byvin">By VIN</label><input id="f_byvin" type="text" autocomplete="off"></div>
+              <div class="field"><label for="f_marketGroup">Market group</label><input id="f_marketGroup" type="text" autocomplete="off"></div>
+              <div class="field"><label for="f_WiringBookCode">Wiring book code</label><input id="f_WiringBookCode" type="text" autocomplete="off"></div>
+              <div class="field span-2"><label for="f_WiringBookTitle">Wiring book title</label><input id="f_WiringBookTitle" type="text" autocomplete="off"></div>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Wiring</legend>
+            <div class="grid-2">
+              <div class="field"><label for="f_wiring_environment">Environment</label><input id="f_wiring_environment" type="text" autocomplete="off"></div>
+              <div class="field"><label for="f_wiring_bookType">Book type</label><input id="f_wiring_bookType" type="text" autocomplete="off"></div>
+              <div class="field"><label for="f_wiring_languageCode">Language code</label><input id="f_wiring_languageCode" type="text" autocomplete="off"></div>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Pre-2003</legend>
+            <div class="grid-2">
+              <div class="field span-2"><label for="f_pre_2003_alphabeticalIndexURL">Alphabetical index URL</label><input id="f_pre_2003_alphabeticalIndexURL" type="url" autocomplete="off" placeholder="https://www.fordservicecontent.com/pubs/content/…"></div>
+            </div>
+          </fieldset>
+        </details>
+      </section>
+
+      <!-- Step 3 -->
+      <section class="card step" id="step3" aria-labelledby="step3-title">
+        <div class="step-head">
+          <span class="step-no" aria-hidden="true">3</span>
+          <div>
+            <h2 id="step3-title">Build</h2>
+            <p class="sub">Pages download one at a time, then merge into a single PDF. This can take a while.</p>
+          </div>
+        </div>
+
+        <div class="row">
+          <button class="btn btn-primary" id="buildBtn" type="button">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+            <span>Build manual</span>
+          </button>
+          <p class="inline-result muted" id="elapsed"></p>
+        </div>
+
+        <div class="progress" id="progressWrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Build progress">
+          <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+          <div class="progress-meta">
+            <span id="stageLabel">Not started</span>
+            <span id="progressText"></span>
+            <span id="progressPct"></span>
+          </div>
+        </div>
+
+        <p class="sr-only" id="liveStatus" aria-live="polite"></p>
+
+        <div class="console-wrap">
+          <div class="console-bar"><span>Build log</span><span class="console-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+          <div class="console" id="logPanel" role="log" aria-label="Build log"></div>
+        </div>
+      </section>
+
+      <!-- Step 4 -->
+      <section class="card step" id="step4" aria-labelledby="step4-title">
+        <div class="step-head">
+          <span class="step-no" aria-hidden="true">4</span>
+          <div>
+            <h2 id="step4-title">Download</h2>
+            <p class="sub">Your manual arrives as one PDF with a cover, a table of contents, bookmarks and page numbers.</p>
+          </div>
+        </div>
+
+        <div class="alert alert-err" id="jobError" role="alert" hidden></div>
+
+        <div class="result" id="resultCard" hidden>
+          <span class="result-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 15h8M8 18h5"/></svg>
+          </span>
+          <div class="result-body">
+            <p class="result-name" id="resultFilename">manual.pdf</p>
+            <p class="muted small" id="resultMeta"></p>
+          </div>
+          <a class="btn btn-primary btn-lg" id="downloadBtn" href="#" download>
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+            Download PDF
+          </a>
+        </div>
+
+        <p class="empty" id="resultEmpty">Your PDF appears here when the build finishes.</p>
+
+        <button class="btn btn-ghost" id="againBtn" type="button" hidden>Build another</button>
+      </section>
+
+    </main>
+
+    <aside class="sidebar">
+      <section class="card side-card">
+        <h2>What you get</h2>
+        <ul class="benefits">
+          <li>
+            <span class="benefit-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M10 4h8.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H10"/></svg>
+            </span>
+            <span><strong>Full workshop manual</strong><small>Every section, in the same order as PTS.</small></span>
+          </li>
+          <li>
+            <span class="benefit-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h6l2 3h4l2-3h4"/><path d="M3 6v12h18V6"/><path d="M8 12h2M12 12h4"/></svg>
+            </span>
+            <span><strong>Wiring diagrams</strong><small>Diagrams with connector views and location charts.</small></span>
+          </li>
+          <li>
+            <span class="benefit-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h5M10 17h3"/></svg>
+            </span>
+            <span><strong>One bookmarked PDF</strong><small>Cover, clickable contents, page numbers and a bookmark for every section.</small></span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="card side-card">
+        <details class="how">
+          <summary>How to get your PTS cookies</summary>
+          <ol class="steps-list">
+            <li>Buy or open a PTS subscription at motorcraftservice.com, then open PTS.</li>
+            <li>Open the Wiring tab and pick your vehicle.</li>
+            <li>In DevTools &rsaquo; Network, open the <code>TableOfContents</code> request.</li>
+            <li>Copy the <code>Cookie</code> header value and paste it in step 1.</li>
+          </ol>
+          <p class="field-hint">Do not include the word “Cookie:”. Keep the cookies private.</p>
+        </details>
+      </section>
+
+      <section class="card side-card side-note">
+        <p><strong>Copyright.</strong> Manuals belong to Ford. Use them for your own vehicle and do not share them.</p>
+      </section>
+    </aside>
+  </div>
+
+  <footer class="footer">
+    <p>Uses the fetch-ford-service-manuals engine. Manuals are copyrighted by Ford; do not share them.</p>
+  </footer>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

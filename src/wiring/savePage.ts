@@ -8,7 +8,7 @@ import {
 import fetchSvg from "./fetchSvg";
 import { join, resolve } from "path";
 import { writeFile } from "fs/promises";
-import { sanitizeName } from "../utils";
+import saveStream, { sanitizeName } from "../utils";
 import fetchBasicPage from "./fetchBasicPage";
 
 export interface WiringFetchPageParams extends WiringFetchParams {
@@ -23,7 +23,8 @@ export default async function savePage(
     | (WiringTableOfContentsEntry & { Type: "BasicPage" }),
   browserPage: Page,
   folderPath: string
-): Promise<void> {
+): Promise<string[]> {
+  const savedPdfs: string[] = [];
   // Need pageList per docNumber
   // Page lists for "Page" type documents is returned as ["001, "002", "003", etc]
 
@@ -46,7 +47,9 @@ export default async function savePage(
       // page is a BasicPagePageListItem, download PDF
       const pdfPath = join(folderPath, `${subPage.Text}.pdf`);
 
-      await fetchBasicPage(pdfPath, params.book);
+      const stream = await fetchBasicPage(`${subPage.Text}.pdf`, params.book);
+      await saveStream(stream, pdfPath);
+      savedPdfs.push(pdfPath);
       continue;
     }
 
@@ -96,5 +99,8 @@ export default async function savePage(
       path: pdfPath,
       landscape: true,
     });
+    savedPdfs.push(pdfPath);
   }
+
+  return savedPdfs;
 }

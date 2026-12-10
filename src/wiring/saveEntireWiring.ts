@@ -7,20 +7,27 @@ import {
   WiringTableOfContentsEntry,
 } from "./fetchTableOfContents";
 import { mkdir, writeFile } from "fs/promises";
-import { join } from "path";
+import { basename, join } from "path";
 import { Page } from "playwright";
 import { FetchManualPageParams } from "../workshop/fetchManualPage";
 import savePage, { WiringFetchPageParams } from "./savePage";
 import saveConnector from "./saveConnector";
 import { saveLocIndex } from "./saveLocIndex";
 
+export interface SavedWiringPage {
+  path: string;
+  title: string;
+}
+
 export default async function saveEntireWiring(
   path: string,
   fetchManualParams: FetchManualPageParams,
   fetchWiringParams: WiringFetchParams,
   toc: WiringTableOfContentsEntry[],
-  browserPage: Page
-) {
+  browserPage: Page,
+  onProgress?: (done: number, total: number, label: string) => void
+): Promise<SavedWiringPage[]> {
+  const saved: SavedWiringPage[] = [];
   const wiringPath = join(path, "Wiring");
   try {
     await mkdir(wiringPath);
@@ -47,6 +54,7 @@ export default async function saveEntireWiring(
 
   for (let i = 0; i < toc.length; i++) {
     const doc = toc[i];
+    onProgress?.(i, toc.length, `Wiring: ${doc.Title}`);
 
     const sanitizedTitle = doc.Title.replace(/\//g, "-");
 
@@ -67,13 +75,34 @@ export default async function saveEntireWiring(
     };
 
     if (isPage(doc) || isBasicPage(doc)) {
-      await savePage(wiringFetchParams, doc, browserPage, sectionPath);
+      const pdfs = await savePage(
+        wiringFetchParams,
+        doc,
+        browserPage,
+        sectionPath
+      );
+      pdfs.forEach((pdf) =>
+        saved.push({
+          path: pdf,
+          title: `${sanitizedTitle} - ${basename(pdf, ".pdf")}`,
+        })
+      );
     } else if (isConnectors(doc)) {
-      await saveConnector(wiringFetchParams, doc, browserPage, connectorPath);
+      const pdfs = await saveConnector(
+        wiringFetchParams,
+        doc,
+        browserPage,
+        connectorPath
+      );
+      pdfs.forEach((pdf) =>
+        saved.push({ path: pdf, title: `Connector Views - ${basename(pdf, ".pdf")}` })
+      );
     } else if (isLocIndex(doc)) {
       await saveLocIndex(wiringFetchParams, doc, connectorPath);
     } else {
       console.error(`Unrecognized wiring page type ${doc.Type}`, doc);
     }
   }
+
+  return saved;
 }

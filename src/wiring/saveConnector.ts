@@ -11,7 +11,8 @@ export default async function saveConnector(
   doc: WiringTableOfContentsEntry & { Type: "Connectors" },
   browserPage: Page,
   folderPath: string
-): Promise<void> {
+): Promise<string[]> {
+  const savedPdfs: string[] = [];
   const connectors = await fetchConnectorList(params);
 
   await writeFile(
@@ -67,5 +68,8 @@ export default async function saveConnector(
       path: path,
       landscape: true,
     });
+    savedPdfs.push(path);
   }
+
+  return savedPdfs;
 }
