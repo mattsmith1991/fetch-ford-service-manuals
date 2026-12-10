@@ -184,7 +184,7 @@ async function findJob(id: string): Promise<Job | null> {
   return jobs.get(id) || (await loadStoredJob(id));
 }
 
-const server = createServer(async (req, res) => {
+export const server = createServer(async (req, res) => {
   const startedAt = Date.now();
   const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
   const path = url.pathname;
@@ -314,7 +314,7 @@ const server = createServer(async (req, res) => {
 
 // Bring back finished and interrupted jobs from the job folders, so a reload
 // or a restart does not lose the build.
-async function start(): Promise<void> {
+export async function start(): Promise<void> {
   await restoreJobs();
   server.listen(PORT, HOST, () => {
     console.log(`Ford Manual Studio is running at http://localhost:${PORT}`);
@@ -325,4 +325,7 @@ async function start(): Promise<void> {
   });
 }
 
-void start();
+// Importing the server (for a test) must not open the port.
+if (require.main === module) {
+  void start();
+}

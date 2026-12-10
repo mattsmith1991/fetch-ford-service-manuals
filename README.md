@@ -124,7 +124,7 @@ See the old instructions in the repo history for how to collect
 
 ```bash
 npm run typecheck   # TypeScript, strict
-npm test            # PDF bookmarks and clickable contents rows
+npm test            # PDF bookmarks, contents rows, saved-PDF downloads
 npm run format      # Prettier
 ```
 
