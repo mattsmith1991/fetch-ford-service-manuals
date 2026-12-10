@@ -31,7 +31,7 @@
     "inspect": "yarn node --inspect-brk -r ts-node/register src/index.ts",
     "test": "ts-node test/pdfOutline.test.ts && ts-node test/pdfDownload.test.ts",
     "typecheck": "tsc --noEmit",
-    "format": "prettier --write src/**/*.ts server/**/*.ts",
+    "format": "prettier --write src/**/*.ts server/**/*.ts test/**/*.ts",
     "playwright-setup": "playwright install chromium && playwright install-deps chromium"
   }
 }
