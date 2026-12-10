@@ -29,6 +29,7 @@
     "dev": "ts-node server/index.ts",
     "cli": "ts-node src/index.ts",
     "inspect": "yarn node --inspect-brk -r ts-node/register src/index.ts",
+    "test": "ts-node test/pdfOutline.test.ts",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write src/**/*.ts server/**/*.ts",
     "playwright-setup": "playwright install chromium && playwright install-deps chromium"
