@@ -333,6 +333,54 @@ export async function restoreJobs(): Promise<void> {
   }
 }
 
+/**
+ * Read one saved job back from its folder. Used by the API when a build has
+ * left memory, so an old download link still works.
+ */
+export async function loadStoredJob(id: string): Promise<Job | null> {
+  if (!JOB_ID.test(id)) return null;
+  const cached = jobs.get(id);
+  if (cached) return cached;
+
+  const dir = join(process.cwd(), ".jobs", id);
+  let data: StoredJob;
+  try {
+    data = JSON.parse(await readFile(join(dir, JOB_FILE), "utf8"));
+  } catch {
+    return null;
+  }
+  if (!data || data.id !== id) return null;
+
+  pruneJobs();
+  const job = restoreOne(dir, id, data);
+  jobs.set(id, job);
+  return job;
+}
+
+/** The PDF a job left in its folder, even when its snapshot is gone. */
+export async function storedPdf(
+  id: string
+): Promise<{ filePath: string; filename: string } | null> {
+  if (!JOB_ID.test(id)) return null;
+
+  const dir = join(process.cwd(), ".jobs", id);
+  let entries;
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+
+  const pdfs = entries
+    .filter((entry) => entry.isFile() && /\.pdf$/i.test(entry.name))
+    .map((entry) => entry.name)
+    .sort();
+  if (!pdfs.length) return null;
+
+  const filename = pdfs.includes("manual.pdf") ? "manual.pdf" : pdfs[0];
+  return { filePath: join(dir, filename), filename };
+}
+
 export function startJob(
   job: Job,
   task: (job: Job) => Promise<BuildOutput>

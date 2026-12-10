@@ -9,8 +9,10 @@ import {
   JobSnapshot,
   createJob,
   jobs,
+  loadStoredJob,
   restoreJobs,
   startJob,
+  storedPdf,
 } from "./jobs";
 import { chromiumStatus, runBuild, runDemo, testPtsConnection } from "./build";
 import { parseRequestText, sanitizeParams, validateJob } from "./parseRequest";
@@ -152,18 +154,15 @@ function streamJobEvents(
   }
 }
 
-function sendPdf(res: ServerResponse, job: Job): void {
-  if (!job.result || !job.filePath || !existsSync(job.filePath)) {
-    sendJson(res, 404, {
-      error: "This PDF is no longer available. Build the manual again.",
-    });
-    return;
-  }
-
-  const fileName = job.result.filename;
+async function streamPdf(
+  res: ServerResponse,
+  filePath: string,
+  fileName: string
+): Promise<void> {
   const asciiName = fileName.replace(/[^\x20-\x7E]/g, "_").replace(/"/g, "'");
 
-  void stat(job.filePath).then((info) => {
+  try {
+    const info = await stat(filePath);
     res.writeHead(200, {
       "Content-Type": "application/pdf",
       "Content-Length": info.size,
@@ -172,8 +171,17 @@ function sendPdf(res: ServerResponse, job: Job): void {
       )}`,
       "Cache-Control": "no-store",
     });
-    createReadStream(job.filePath as string).pipe(res);
-  });
+    createReadStream(filePath).pipe(res);
+  } catch {
+    sendJson(res, 404, {
+      error: "This PDF is no longer available. Build the manual again.",
+    });
+  }
+}
+
+/** A job in memory, or one read back from its folder when it left memory. */
+async function findJob(id: string): Promise<Job | null> {
+  return jobs.get(id) || (await loadStoredJob(id));
 }
 
 const server = createServer(async (req, res) => {
@@ -255,17 +263,30 @@ const server = createServer(async (req, res) => {
 
     const jobMatch = path.match(/^\/api\/jobs\/([A-Za-z0-9-]+)(\/events|\/download)?$/);
     if (jobMatch) {
-      const job = jobs.get(jobMatch[1]);
+      const job = await findJob(jobMatch[1]);
+
+      if (jobMatch[2] === "/download" && method === "GET") {
+        // The build may be gone from memory, but its PDF can still be on disk.
+        if (job && job.result && job.filePath && existsSync(job.filePath)) {
+          return streamPdf(res, job.filePath, job.result.filename);
+        }
+        // A running build also keeps page PDFs in its folder, so look for a
+        // finished PDF there only when no live build holds the id.
+        if (!job || job.state === "done") {
+          const pdf = await storedPdf(jobMatch[1]);
+          if (pdf) return streamPdf(res, pdf.filePath, pdf.filename);
+        }
+        return sendJson(res, 404, {
+          error: "This PDF is no longer available. Build the manual again.",
+        });
+      }
+
       if (!job) {
         return sendJson(res, 404, { error: "Job not found. Start a new build." });
       }
 
       if (jobMatch[2] === "/events" && method === "GET") {
         return streamJobEvents(req, res, job);
-      }
-
-      if (jobMatch[2] === "/download" && method === "GET") {
-        return sendPdf(res, job);
       }
 
       if (method === "GET") {

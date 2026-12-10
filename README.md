@@ -45,7 +45,8 @@ like: cover, contents, workshop pages and landscape wiring pages.
    reload the page: the app reconnects to the running build. A server restart
    stops the build, and the app shows it as stopped. The address keeps the build
    id (`?job=…`), so you can copy the link and open the same finished build on
-   another device on the same server.
+   another device on the same server. The link keeps working after the build
+   leaves memory, as long as the job folder stays in `.jobs`.
 5. **Download PDF.** One file, ready to read offline.
 
 ### Vehicles made before 2003
@@ -72,8 +73,10 @@ wiring download fails, paste that request as cURL too, or set
 - Failed pages are listed in the build log and skipped, so one bad request does
   not throw away the whole download.
 
-Files stay in `.jobs/<job id>/` until you delete them. Cookies are only kept in
-memory for the build and are never written to disk.
+Files stay in `.jobs/<job id>/` until you delete them. The download route reads
+the saved PDF from that folder, so a copied link still works after 25 newer
+builds or a server restart. Cookies are only kept in memory for the build and
+are never written to disk.
 
 A very large manual (thousands of pages) can need a lot of memory while it
 merges. If a build fails at the merge step, build the workshop manual and the
