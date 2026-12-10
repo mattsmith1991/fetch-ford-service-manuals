@@ -4,6 +4,7 @@
 
   var DRAFT_KEY = "fms.draft";
   var JOB_KEY = "fms.job";
+  var JOB_QUERY = "job";
   var POLL_MS = 1500;
 
   var WORKSHOP_KEYS = [
@@ -357,6 +358,39 @@
       localStorage.removeItem(JOB_KEY);
     } catch (err) {
       /* ignore */
+    }
+  }
+
+  /* ---------- job id in the address ---------- */
+
+  // The address holds the job id, so a copied link opens the same build on
+  // another device.
+  function urlJobId() {
+    var id = null;
+    try {
+      id = new URLSearchParams(window.location.search).get(JOB_QUERY);
+    } catch (err) {
+      return null;
+    }
+    return id && /^[A-Za-z0-9-]{8,}$/.test(id) ? id : null;
+  }
+
+  function setUrlJob(jobId) {
+    if (!window.history || typeof history.replaceState !== "function") return;
+    var url;
+    try {
+      url = new URL(window.location.href);
+    } catch (err) {
+      return;
+    }
+    var current = url.searchParams.get(JOB_QUERY);
+    if (jobId ? current === jobId : current === null) return;
+    if (jobId) url.searchParams.set(JOB_QUERY, jobId);
+    else url.searchParams.delete(JOB_QUERY);
+    try {
+      history.replaceState(null, "", url.pathname + url.search + url.hash);
+    } catch (err) {
+      /* some browsers block this; the app still works */
     }
   }
 
@@ -774,6 +808,7 @@
 
   function prepareJob() {
     forgetJob();
+    setUrlJob(null);
     hideJobError();
     el.resultCard.hidden = true;
     el.resultEmpty.hidden = false;
@@ -795,20 +830,21 @@
   function startJob(jobId) {
     state.jobId = jobId;
     rememberJob(jobId, state.startTs);
+    setUrlJob(jobId);
     subscribe(jobId);
   }
 
   /* ---------- resume after a reload ---------- */
 
   function resumeJob() {
-    var saved = savedJob();
+    var linked = urlJobId();
+    var saved = linked ? { id: linked, startedAt: 0 } : savedJob();
     if (!saved) return;
 
     getJSON("/api/jobs/" + encodeURIComponent(saved.id))
       .then(function (snapshot) {
         if (!snapshot) {
-          forgetJob();
-          return;
+          throw new Error("The server sent an empty response.");
         }
         hideJobError();
         state.jobId = saved.id;
@@ -818,6 +854,8 @@
         if (running) startTimer(saved.startedAt);
         updateSnapshot(snapshot);
         renderLogs(snapshot.logs);
+        setUrlJob(saved.id);
+        rememberJob(saved.id, running ? state.startTs : Date.now());
 
         if (running) {
           subscribe(saved.id);
@@ -827,6 +865,13 @@
         finish(snapshot, true);
       })
       .catch(function () {
+        if (linked) {
+          showJobError(
+            "This build link is not on this server. The build may be gone, or the link is for another server. Start a new build."
+          );
+          toast("This build link is not on this server.", true);
+          return;
+        }
         forgetJob();
         toast("The last build is no longer on the server. Start a new build.", true);
       });
@@ -900,6 +945,7 @@
 
   function buildAnother() {
     forgetJob();
+    setUrlJob(null);
     stopTimer();
     stopPolling();
     closeEvents();
