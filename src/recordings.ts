@@ -48,6 +48,7 @@ export interface Recording {
 
 const ENTRY_DIR = "entries";
 const META_FILE = "meta.json";
+const MAX_KEY_BODY = 4096;
 
 let sequence = 0;
 
@@ -82,8 +83,32 @@ function normalizedUrl(value: string): string {
   return parsed.toString();
 }
 
-export function exchangeKey(method: string, url: string): string {
-  return `${(method || "get").toUpperCase()} ${normalizedUrl(url)}`;
+/**
+ * A response is identified by its method, URL and request body. Many PTS
+ * workshop pages use one URL, and only the form body tells them apart. The
+ * body is cut to the same limit a recording keeps, so both sides match.
+ */
+export function exchangeKey(
+  method: string,
+  url: string,
+  requestBody?: string
+): string {
+  const key = `${(method || "get").toUpperCase()} ${normalizedUrl(url)}`;
+  const body = (requestBody || "").slice(0, MAX_KEY_BODY);
+  return body ? `${key} ${body}` : key;
+}
+
+/** The request body as text, before it becomes part of a replay key. */
+export function requestBodyText(data: unknown): string {
+  if (typeof data === "string") return data;
+  if (Buffer.isBuffer(data)) return data.toString("utf8");
+  if (data instanceof URLSearchParams) return data.toString();
+  if (data === undefined || data === null) return "";
+  try {
+    return JSON.stringify(data);
+  } catch {
+    return "";
+  }
 }
 
 /** The full URL axios will call, including its params. */
@@ -168,7 +193,7 @@ export function loadRecording(dir: string): Recording {
         readFileSync(join(entryDir, name), "utf8")
       ) as RecordedExchange;
       if (!entry || !entry.bodyFile) continue;
-      const key = exchangeKey(entry.method, entry.url);
+      const key = exchangeKey(entry.method, entry.url, entry.requestBody);
       const list = byKey.get(key) || [];
       list.push(entry);
       byKey.set(key, list);
@@ -181,8 +206,8 @@ export function loadRecording(dir: string): Recording {
 }
 
 /**
- * Serve each response once, in the recorded order. Some PTS URLs carry a
- * different body for every page, so the sequence is the request identity.
+ * Serve each response once, in the recorded order. The body identifies the
+ * response; the sequence only orders requests that share one key.
  */
 export function createReplayAdapter(recording: Recording): AxiosAdapter {
   const cursors = new Map<string, number>();
@@ -191,7 +216,11 @@ export function createReplayAdapter(recording: Recording): AxiosAdapter {
     config: InternalAxiosRequestConfig
   ): Promise<AxiosResponse> => {
     const url = requestUrl(config);
-    const key = exchangeKey(config.method || "get", url);
+    const key = exchangeKey(
+      config.method || "get",
+      url,
+      requestBodyText(config.data)
+    );
     const list = recording.byKey.get(key) || [];
     const index = cursors.get(key) || 0;
 
@@ -268,7 +297,7 @@ async function saveResponse(
     status: response.status,
     contentType: String((response.headers as any)?.["content-type"] || ""),
     body,
-    requestBody: typeof config.data === "string" ? config.data : "",
+    requestBody: requestBodyText(config.data),
   });
 }
 

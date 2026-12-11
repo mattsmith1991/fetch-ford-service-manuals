@@ -6,6 +6,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import axios from "axios";
 import { PDFDocument } from "pdf-lib";
+import { stringify } from "qs";
 import type { Browser } from "playwright";
 import client from "../src/client";
 import {
@@ -119,6 +120,16 @@ function urlWith(base: string, query: { [key: string]: string }): string {
   return url.toString();
 }
 
+/** The form body the workshop downloader sends for a page or the tree. */
+function formBody(params: object): string {
+  return stringify({
+    fromPageBase: "https://www.fordtechservice.dealerconnection.com",
+    isMobile: "no",
+    usertype: "Retailer",
+    ...params,
+  });
+}
+
 async function onePagePdf(): Promise<Buffer> {
   const doc = await PDFDocument.create();
   doc.addPage();
@@ -218,6 +229,11 @@ async function writeSampleRecording(
     status: 200,
     contentType: "text/html",
     body: TOC_HTML,
+    requestBody: formBody({
+      ...ws,
+      CategoryDescription: "GSIXML",
+      category: "33",
+    }),
   });
 
   for (const docId of ["DOC-1", "DOC-2"]) {
@@ -227,7 +243,7 @@ async function writeSampleRecording(
       status: 200,
       contentType: "text/html",
       body: PAGE_HTML,
-      requestBody: `searchNumber=${docId}`,
+      requestBody: formBody({ ...ws, searchNumber: docId }),
     });
   }
 
@@ -592,17 +608,30 @@ async function main() {
     let calls = 0;
     const local = createServer((req, res) => {
       calls++;
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ ok: true, path: req.url }));
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+      req.on("end", () => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            ok: true,
+            path: req.url,
+            body: Buffer.concat(chunks).toString("utf8"),
+          })
+        );
+      });
     });
     await new Promise<void>((resolve) => local.listen(0, "127.0.0.1", resolve));
     const port = (local.address() as AddressInfo).port;
     const url = `http://127.0.0.1:${port}/api/check?book=WSLL`;
+    const procUrl = `http://127.0.0.1:${port}/api/Proc`;
 
     const recorder = axios.create();
     installRecorder(recorder, recordDir);
     const recorded = await recorder.get(url);
     assert.equal(recorded.data.ok, true, "the recorder lost the response");
+    await recorder.post(procUrl, "searchNumber=DOC-1");
+    await recorder.post(procUrl, "searchNumber=DOC-2");
     await new Promise<void>((resolve) => local.close(() => resolve()));
 
     const replayer = axios.create();
@@ -610,10 +639,25 @@ async function main() {
     const replayed = await replayer.get(url);
     assert.deepEqual(
       replayed.data,
-      { ok: true, path: "/api/check?book=WSLL" },
+      { ok: true, path: "/api/check?book=WSLL", body: "" },
       "the replay did not return the recorded response"
     );
-    assert.equal(calls, 1, "the replay made a network call");
+
+    // The second page is requested first. A URL-only key returns the first
+    // page here, so this checks that a skipped page cannot shift the rest.
+    const replayedSecond = await replayer.post(procUrl, "searchNumber=DOC-2");
+    assert.equal(
+      replayedSecond.data.body,
+      "searchNumber=DOC-2",
+      "the replay served the wrong POST body"
+    );
+    const replayedFirst = await replayer.post(procUrl, "searchNumber=DOC-1");
+    assert.equal(
+      replayedFirst.data.body,
+      "searchNumber=DOC-1",
+      "the replay served the wrong POST body"
+    );
+    assert.equal(calls, 3, "the replay made a network call");
 
     /* -------- the recorder still gives the build a PDF stream -------- */
 

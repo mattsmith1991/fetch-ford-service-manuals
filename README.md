@@ -150,7 +150,8 @@ PTS_REPLAY_DIR=.recordings/f150 npm test
 ```
 
 A recording holds the manual text and the build parameters, but no cookies.
-`.recordings/` is ignored by git. Keep a recording private. The replay replaces
-the browser, so page rendering is not checked.
+`.recordings/` is ignored by git. Keep a recording private. Each response is
+keyed by method, URL and request body, so a skipped page cannot shift the
+others. The replay replaces the browser, so page rendering is not checked.
 
 MIT licensed.
