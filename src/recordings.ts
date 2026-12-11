@@ -12,9 +12,9 @@ import { Readable } from "stream";
 /**
  * Record and replay for the PTS downloader.
  *
- * A build with PTS_RECORD_DIR set writes every downloader response to that
- * folder. A later run can load the folder as the axios adapter, so the live
- * code path runs without PTS or a subscription.
+ * A build with PTS_RECORD_DIR set writes every downloader response to a new
+ * folder under that path. A later run can load one build folder as the axios
+ * adapter, so the live code path runs without PTS or a subscription.
  *
  * Only the HTTP calls made by src/client are recorded. The browser page is
  * replaced by a test double during replay, so page HTML and SVG rendering
@@ -60,6 +60,32 @@ export function resolveRecordingDir(dir: string): string {
 export function recordingDirFromEnv(): string | null {
   const value = process.env.PTS_RECORD_DIR;
   return value ? resolveRecordingDir(value) : null;
+}
+
+let activeRecordingDir: string | null = null;
+
+/** Make a new folder for one build under the base recording folder. */
+export async function createRecordingFolder(baseDir: string): Promise<string> {
+  const base = resolveRecordingDir(baseDir);
+  await mkdir(base, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+
+  for (let suffix = 0; ; suffix++) {
+    const dir = join(base, suffix ? `${stamp}-${suffix}` : stamp);
+    try {
+      await mkdir(dir);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
+      throw error;
+    }
+    await mkdir(join(dir, ENTRY_DIR), { recursive: true });
+    return dir;
+  }
+}
+
+/** Send the responses of the current build to this folder, or to none. */
+export function setRecordingFolder(dir: string | null): void {
+  activeRecordingDir = dir;
 }
 
 /**
@@ -259,11 +285,18 @@ export function installReplay(client: AxiosInstance, dir: string): Recording {
 }
 
 export function installRecorder(client: AxiosInstance, dir: string): void {
-  const recordingDir = resolveRecordingDir(dir);
+  const baseDir = resolveRecordingDir(dir);
+  // A caller that never starts a build folder (the CLI) still gets one.
+  let fallback: Promise<string> | null = null;
 
   client.interceptors.response.use(async (response) => {
     try {
-      await saveResponse(recordingDir, response);
+      let folder = activeRecordingDir;
+      if (!folder) {
+        fallback ??= createRecordingFolder(baseDir);
+        folder = await fallback;
+      }
+      await saveResponse(folder, response);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.warn(`Could not write the PTS recording: ${message}`);

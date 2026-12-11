@@ -11,9 +11,11 @@ import type { Browser } from "playwright";
 import client from "../src/client";
 import {
   appendExchange,
+  createRecordingFolder,
   installRecorder,
   installReplay,
   readRecordingMeta,
+  setRecordingFolder,
 } from "../src/recordings";
 import {
   BuildOptions,
@@ -425,6 +427,15 @@ function replayFromEnv(): {
   };
 }
 
+/** The build folders a PTS_RECORD_DIR run made, oldest first. */
+async function recordingFolders(baseDir: string): Promise<string[]> {
+  const entries = await readdir(baseDir, { withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => join(baseDir, entry.name))
+    .sort();
+}
+
 async function main() {
   const projectDir = process.cwd();
   const root = await mkdtemp(join(tmpdir(), "pts-replay-"));
@@ -530,48 +541,101 @@ async function main() {
     const savedReplayDir = process.env.PTS_REPLAY_DIR;
     const metaDir = join(root, "meta");
     const recordedTitle = "Meta Round Trip";
+    const secondTitle = "Second Build";
+    let firstFolder = "";
+    let firstEntries = 0;
 
     try {
       process.env.PTS_RECORD_DIR = metaDir;
-      // Fresh cursors: this build reads the same recording again.
+      // The app installs this at startup when PTS_RECORD_DIR is set.
+      installRecorder(client, metaDir);
+
+      // Fresh cursors: each build reads the same recording again.
       installReplay(client, recordingDir);
-      const recordedOut = await runBuild(
+      const firstOut = await runBuild(
         reporter,
-        join(root, "meta-job"),
+        join(root, "meta-job-1"),
         { ...options, title: recordedTitle },
         fakeRuntime(pdf)
       );
       assert.ok(
-        recordedOut.pages > 2,
-        "the recorded build produced no content"
+        firstOut.pages > 2,
+        "the first recorded build produced no content"
+      );
+
+      const firstFolders = await recordingFolders(metaDir);
+      assert.equal(
+        firstFolders.length,
+        1,
+        "the first build did not make its own recording folder"
+      );
+      firstFolder = firstFolders[0];
+      firstEntries = (await readdir(join(firstFolder, "entries"))).length;
+      assert.ok(firstEntries > 0, "the recording folder has no entries");
+
+      installReplay(client, recordingDir);
+      const secondOut = await runBuild(
+        reporter,
+        join(root, "meta-job-2"),
+        { ...options, title: secondTitle },
+        fakeRuntime(pdf)
+      );
+      assert.ok(
+        secondOut.pages > 2,
+        "the second recorded build produced no content"
       );
     } finally {
       if (savedRecordDir === undefined) delete process.env.PTS_RECORD_DIR;
       else process.env.PTS_RECORD_DIR = savedRecordDir;
     }
 
-    const meta = readRecordingMeta(metaDir);
-    assert.ok(meta, "a build with PTS_RECORD_DIR did not write meta.json");
-    assert.equal(meta.title, recordedTitle, "meta.json lost the title");
+    const folders = await recordingFolders(metaDir);
     assert.equal(
-      meta.workshop,
+      folders.length,
+      2,
+      "the second build did not get its own recording folder"
+    );
+    assert.equal(folders[0], firstFolder, "the first recording folder changed");
+    assert.notEqual(folders[0], folders[1], "both builds used one folder");
+    assert.equal(
+      (await readdir(join(folders[0], "entries"))).length,
+      firstEntries,
+      "the second build appended to the first recording"
+    );
+
+    const firstMeta = readRecordingMeta(folders[0]);
+    assert.ok(firstMeta, "the first recording folder has no meta.json");
+    const secondMeta = readRecordingMeta(folders[1]);
+    assert.ok(secondMeta, "the second recording folder has no meta.json");
+    assert.equal(
+      firstMeta.title,
+      recordedTitle,
+      "the first recording lost its title"
+    );
+    assert.equal(
+      secondMeta.title,
+      secondTitle,
+      "the second recording lost its title"
+    );
+    assert.equal(
+      firstMeta.workshop,
       options.workshop,
       "meta.json lost the workshop option"
     );
     assert.equal(
-      meta.wiring,
+      firstMeta.wiring,
       options.wiring,
       "meta.json lost the wiring option"
     );
     assert.equal(
-      meta.testConnection,
+      firstMeta.testConnection,
       options.testConnection,
       "meta.json lost the connection option"
     );
-    assert.deepEqual(meta.params, params, "meta.json lost a parameter");
+    assert.deepEqual(firstMeta.params, params, "meta.json lost a parameter");
 
     try {
-      process.env.PTS_REPLAY_DIR = metaDir;
+      process.env.PTS_REPLAY_DIR = folders[0];
       const replay = replayFromEnv();
       assert.equal(
         replay.options.title,
@@ -628,14 +692,17 @@ async function main() {
 
     const recorder = axios.create();
     installRecorder(recorder, recordDir);
+    const recordedFolder = await createRecordingFolder(recordDir);
+    setRecordingFolder(recordedFolder);
     const recorded = await recorder.get(url);
     assert.equal(recorded.data.ok, true, "the recorder lost the response");
     await recorder.post(procUrl, "searchNumber=DOC-1");
     await recorder.post(procUrl, "searchNumber=DOC-2");
+    setRecordingFolder(null);
     await new Promise<void>((resolve) => local.close(() => resolve()));
 
     const replayer = axios.create();
-    installReplay(replayer, recordDir);
+    installReplay(replayer, recordedFolder);
     const replayed = await replayer.get(url);
     assert.deepEqual(
       replayed.data,
@@ -673,6 +740,13 @@ async function main() {
 
     const streamRecorder = axios.create();
     installRecorder(streamRecorder, recordDir);
+    const streamFolder = await createRecordingFolder(recordDir);
+    assert.notEqual(
+      streamFolder,
+      recordedFolder,
+      "two recordings used one folder"
+    );
+    setRecordingFolder(streamFolder);
     const streamed = await streamRecorder.get(streamUrl, {
       responseType: "stream",
     });
@@ -684,10 +758,11 @@ async function main() {
       Buffer.concat(streamChunks).equals(pdf),
       "the recorder broke the PDF stream"
     );
+    setRecordingFolder(null);
     await new Promise<void>((resolve) => streamServer.close(() => resolve()));
 
     const streamReplay = axios.create();
-    installReplay(streamReplay, recordDir);
+    installReplay(streamReplay, streamFolder);
     const replayedStream = await streamReplay.get(streamUrl, {
       responseType: "stream",
     });

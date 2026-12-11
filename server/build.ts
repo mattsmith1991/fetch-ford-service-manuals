@@ -15,7 +15,12 @@ import fetchTableOfContents, {
 } from "../src/wiring/fetchTableOfContents";
 import saveEntireWiring from "../src/wiring/saveEntireWiring";
 import saveStream, { sanitizeName } from "../src/utils";
-import { recordingDirFromEnv, writeRecordingMeta } from "../src/recordings";
+import {
+  createRecordingFolder,
+  recordingDirFromEnv,
+  setRecordingFolder,
+  writeRecordingMeta,
+} from "../src/recordings";
 import {
   ENV_HEADLESS_BROWSER,
   ENV_USE_PROXY,
@@ -482,7 +487,7 @@ async function finishBook(
   };
 }
 
-export async function runBuild(
+async function buildBook(
   reporter: Reporter,
   dir: string,
   options: BuildOptions,
@@ -509,8 +514,11 @@ export async function runBuild(
     if (!status.ready) throw new Error(status.hint);
   }
 
-  const recordDir = recordingDirFromEnv();
-  if (recordDir) {
+  const recordBase = recordingDirFromEnv();
+  if (recordBase) {
+    // One folder per build, so a later build never changes an old recording.
+    const recordDir = await createRecordingFolder(recordBase);
+    setRecordingFolder(recordDir);
     // No cookies or headers: only what the replay test needs.
     await writeRecordingMeta(recordDir, {
       title: options.title,
@@ -520,6 +528,7 @@ export async function runBuild(
       params,
       createdAt: new Date().toISOString(),
     });
+    reporter.log("info", `Saving PTS responses in ${recordDir}`);
   }
 
   await mkdir(join(dir, "pages"), { recursive: true });
@@ -611,6 +620,20 @@ export async function runBuild(
     startedAt,
     failedPages
   );
+}
+
+/** One build, with its own recording folder when PTS_RECORD_DIR is set. */
+export async function runBuild(
+  reporter: Reporter,
+  dir: string,
+  options: BuildOptions,
+  runtime: BuildRuntime = productionRuntime
+): Promise<BuildOutput> {
+  try {
+    return await buildBook(reporter, dir, options, runtime);
+  } finally {
+    setRecordingFolder(null);
+  }
 }
 
 export async function runDemo(

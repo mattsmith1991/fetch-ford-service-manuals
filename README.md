@@ -146,12 +146,14 @@ To check a real build, record one session, then replay it:
 ```bash
 PTS_RECORD_DIR=.recordings/f150 npm start
 # Build a manual, then stop the server.
-PTS_REPLAY_DIR=.recordings/f150 npm test
+PTS_REPLAY_DIR=.recordings/f150/<build folder> npm test
 ```
 
-A recording holds the manual text and the build parameters, but no cookies.
-`.recordings/` is ignored by git. Keep a recording private. Each response is
-keyed by method, URL and request body, so a skipped page cannot shift the
-others. The replay replaces the browser, so page rendering is not checked.
+Each build writes a new folder under `PTS_RECORD_DIR`, so a later build never
+changes an older recording. The build log shows the folder path. A recording
+holds the manual text and the build parameters, but no cookies. `.recordings/`
+is ignored by git. Keep a recording private. Each response is keyed by method,
+URL and request body, so a skipped page cannot shift the others. The replay
+replaces the browser, so page rendering is not checked.
 
 MIT licensed.

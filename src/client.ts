@@ -30,7 +30,7 @@ const client = axios.create({
 const recordDir = recordingDirFromEnv();
 if (recordDir) {
   installRecorder(client, recordDir);
-  console.log(`Saving PTS responses for replay in ${recordDir}`);
+  console.log(`Saving PTS responses for replay under ${recordDir}`);
 }
 
 export default client;
