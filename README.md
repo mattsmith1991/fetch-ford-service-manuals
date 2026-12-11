@@ -29,9 +29,11 @@ like: cover, contents, workshop pages and landscape wiring pages.
 
 ## Build a real manual
 
-1. **Connect to PTS.** Open PTS, then in DevTools go to *Network*, click the
-   *Wiring* tab, open the `TableOfContents` request and copy the value of the
-   `Cookie` request header. Paste it in step 1.
+1. **Connect to PTS.** Sign in to PTS and open the *Wiring* tab for your
+   vehicle. Open DevTools, go to *Network* and reload the page. Open the
+   `TableofContent` request, then open *Headers* › *Request Headers* and copy
+   the value of `Cookie`. Paste only the value in step 1; do not include
+   `Cookie:`.
 2. **Auto-fill from PTS.** In DevTools, right-click the
    `TreeAndCover/workshop/...` request and choose *Copy → Copy as cURL*. Paste it
    in step 1b and press **Fill vehicle details**. The app reads the vehicle ID,

@@ -55,7 +55,7 @@
           <span class="step-no" aria-hidden="true">1</span>
           <div>
             <h2 id="step1-title">Connect to PTS</h2>
-            <p class="sub">Paste the cookie header from your active PTS session. Ford needs it to serve the manual pages.</p>
+            <p class="sub">Paste the value of the <code>Cookie</code> request header from your active PTS session. Ford needs it to serve the manual pages.</p>
           </div>
         </div>
 
@@ -63,6 +63,18 @@
           <label for="cookieInput">PTS cookie string</label>
           <textarea id="cookieInput" class="mono" rows="4" spellcheck="false" autocomplete="off" placeholder="AKA_A2=...; ASP.NET_SessionId=...; bm_sv=..."></textarea>
           <p class="field-hint">Cookies stay in this browser tab. They are not saved or stored on disk.</p>
+        </div>
+
+        <div class="cookie-help">
+          <p class="cookie-help-title">Where to find the Cookie header</p>
+          <ol class="steps-list">
+            <li>Sign in to <a href="https://www.fordtechservice.dealerconnection.com" target="_blank" rel="noreferrer">Ford PTS</a>. Open the Wiring tab for your vehicle.</li>
+            <li>Open DevTools with <code>F12</code> (Mac: <code>Command+Option+I</code>), then click <strong>Network</strong>.</li>
+            <li>Keep DevTools open and reload the page. In the request list, click the <code>TableofContent</code> request.</li>
+            <li>Click <strong>Headers</strong>. Under <strong>Request Headers</strong>, find <code>Cookie</code>.</li>
+            <li>Copy the full value. Paste it in the box above.</li>
+          </ol>
+          <p class="field-hint"><strong>Paste only the value.</strong> Do not paste <code>Cookie:</code> or the request URL. The value is a long string of name=value pairs separated by semicolons.</p>
         </div>
 
         <div class="row">
@@ -270,14 +282,14 @@
 
       <section class="card side-card">
         <details class="how">
-          <summary>How to get your PTS cookies</summary>
+          <summary>Where to find the Cookie header</summary>
           <ol class="steps-list">
-            <li>Buy or open a PTS subscription at motorcraftservice.com, then open PTS.</li>
-            <li>Open the Wiring tab and pick your vehicle.</li>
-            <li>In DevTools &rsaquo; Network, open the <code>TableOfContents</code> request.</li>
-            <li>Copy the <code>Cookie</code> header value and paste it in step 1.</li>
+            <li>Sign in to Ford PTS and open the Wiring tab for your vehicle.</li>
+            <li>In DevTools, open <strong>Network</strong> and reload the page.</li>
+            <li>Open the <code>TableofContent</code> request.</li>
+            <li>In <strong>Headers</strong> &rsaquo; <strong>Request Headers</strong>, copy the <code>Cookie</code> value.</li>
+            <li>Paste only the value in step 1. Keep the cookies private.</li>
           </ol>
-          <p class="field-hint">Do not include the word “Cookie:”. Keep the cookies private.</p>
         </details>
       </section>
 
