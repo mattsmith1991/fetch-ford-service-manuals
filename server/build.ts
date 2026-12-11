@@ -41,6 +41,9 @@ import {
   validateJob,
 } from "./parseRequest";
 import type { BuildOutput, LogLevel } from "./jobs";
+import { MAX_PAGES, overPageLimit } from "./limits";
+
+export { MAX_PAGES };
 
 export interface Reporter {
   log(level: LogLevel, message: string): void;
@@ -66,16 +69,6 @@ interface TransformedCookie {
 }
 
 const HEADLESS = ENV_HEADLESS_BROWSER;
-
-/** The most pages one manual may hold. `/api/status` reports this cap. */
-export const MAX_PAGES = 8000;
-
-function overPageLimit(pages: number): Error {
-  return new Error(
-    `This manual needs ${pages} pages. The limit is ${MAX_PAGES} pages. ` +
-      "Build a smaller book, or split the workshop manual and the wiring diagrams."
-  );
-}
 
 /** The browser is replaced in the replay test, so this seam is test-only. */
 export interface BuildRuntime {

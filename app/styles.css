@@ -644,6 +644,24 @@ summary:focus-visible,
   color: #ffd0d0;
 }
 
+/* ---------- Free manual link ---------- */
+
+.free-link {
+  margin: 4px 0 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.022);
+}
+
+.free-link .field {
+  margin-bottom: 0;
+}
+
+.free-skip {
+  margin-top: 12px;
+}
+
 /* ---------- Checkboxes ---------- */
 
 .check-row {

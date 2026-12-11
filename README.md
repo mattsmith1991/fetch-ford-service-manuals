@@ -51,6 +51,21 @@ like: cover, contents, workshop pages and landscape wiring pages.
    leaves memory, as long as the job folder stays in `.jobs`.
 5. **Download PDF.** One file, ready to read offline.
 
+### Free manual from a link
+
+Have a direct PDF link to a free manual? Paste it in **Free manual PDF link**
+in step 2. The app downloads that PDF and saves it as one file. It does not
+need PTS cookies, and the workshop and wiring choices are ignored while the
+link is set. The PDF is saved as it is; the app does not add a cover or
+contents to it.
+
+Use only a manual you have the right to download. Ford publishes free owner's
+manuals at <https://www.ford.com/support/owner-manuals-details/>.
+
+Some sites block server downloads. If the link returns HTTP 403, open it in
+your browser and use a direct link that works, or choose another free source.
+The PDF must be 120 MB or smaller and have 8000 pages or fewer.
+
 ### Vehicles made before 2003
 
 Pre-2003 manuals have no tree. The app uses the alphabetical index instead:
@@ -72,6 +87,7 @@ wiring download fails, paste that request as cURL too, or set
 - A merged PDF: cover, contents where each row is a clickable link to its
   section, a bookmark for every section (the PDF outline), page numbers, and a
   footer on text pages.
+- A free manual from a link is saved as it is, with no cover or contents added.
 - Failed pages are listed in the build log and skipped, so one bad request does
   not throw away the whole download.
 
@@ -94,7 +110,7 @@ The UI uses a small JSON API, so you can script it too:
 | `GET` | `/api/status` | Engine status and the page limit |
 | `POST` | `/api/connection/test` | `{cookies}` — check the PTS session |
 | `POST` | `/api/request/parse` | `{text}` — read a pasted cURL or form body |
-| `POST` | `/api/jobs` | Start a build (cookies, params, options) |
+| `POST` | `/api/jobs` | Start a PTS build, or pull a free PDF with `freePdfUrl` |
 | `GET` | `/api/jobs/:id` | Job snapshot |
 | `GET` | `/api/jobs/:id/events` | Server-Sent Events progress stream |
 | `GET` | `/api/jobs/:id/download` | The merged PDF |
@@ -122,6 +138,8 @@ See the old instructions in the repo history for how to collect
 - **A build is over the page limit or runs out of memory** — one manual can
   have 8000 pages. Build the workshop manual and the wiring diagrams
   separately.
+- **"The site refused the download (HTTP 403)"** — the site blocks server
+  downloads. Open the link in your browser, or use another direct PDF link.
 
 ## Development
 

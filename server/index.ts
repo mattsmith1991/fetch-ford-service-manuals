@@ -21,6 +21,7 @@ import {
   runDemo,
   testPtsConnection,
 } from "./build";
+import { runFreeManual } from "./freeManual";
 import { parseRequestText, sanitizeParams, validateJob } from "./parseRequest";
 
 const PORT = parseInt(process.env.PORT || "3000", 10);
@@ -234,6 +235,18 @@ export const server = createServer(async (req, res) => {
 
     if (method === "POST" && path === "/api/jobs") {
       const body = await readJson(req);
+      const freePdfUrl = String(body.freePdfUrl || "")
+        .trim()
+        .slice(0, 2048);
+      if (freePdfUrl) {
+        const job = await createJob();
+        const title = String(body.options?.title || "").slice(0, 200);
+        startJob(job, (current) =>
+          runFreeManual(current, current.dir, freePdfUrl, title)
+        );
+        return sendJson(res, 200, { jobId: job.id });
+      }
+
       const cookies = String(body.cookies || "");
       if (!cookies.trim()) {
         return sendJson(res, 400, {

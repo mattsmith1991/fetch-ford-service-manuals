@@ -84,6 +84,8 @@
           </button>
           <p class="inline-result" id="testResult" role="status" aria-live="polite"></p>
         </div>
+
+        <p class="field-hint free-skip">Have a free manual PDF link? <a href="#step2">Skip to step 2</a> and paste it there.</p>
       </section>
 
       <!-- Step 1b -->
@@ -120,13 +122,21 @@
           <span class="step-no" aria-hidden="true">2</span>
           <div>
             <h2 id="step2-title">Choose your manual</h2>
-            <p class="sub">Name the file and pick what to build. Both types land in the same PDF.</p>
+            <p class="sub">Name the file and pick what to build. A PTS build puts both types in one PDF. A free PDF link is saved as it is.</p>
           </div>
         </div>
 
         <div class="field">
           <label for="titleInput">Document title</label>
           <input id="titleInput" type="text" autocomplete="off" placeholder="2022 F-150 Workshop Manual" maxlength="140">
+        </div>
+
+        <div class="free-link">
+          <div class="field">
+            <label for="freeUrlInput">Free manual PDF link (optional)</label>
+            <input id="freeUrlInput" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/manual.pdf">
+            <p class="field-hint">Paste a direct PDF link to a free manual you may download. The app pulls that PDF instead of using PTS, and saves it as it is. When this link is set, the workshop and wiring choices are ignored. <a href="https://www.ford.com/support/owner-manuals-details/" target="_blank" rel="noreferrer">Find a free Ford owner's manual</a>.</p>
+          </div>
         </div>
 
         <div class="check-row">
@@ -193,7 +203,7 @@
           <span class="step-no" aria-hidden="true">3</span>
           <div>
             <h2 id="step3-title">Build</h2>
-            <p class="sub">Pages download one at a time, then merge into a single PDF. This can take a while. You can reload this page: the build keeps running and reconnects. The address stores the build id, so a copied link opens the same build on another device.</p>
+            <p class="sub">The app downloads your manual and prepares the PDF. A PTS build can take a while. You can reload this page: the build keeps running and reconnects. The address stores the build id, so a copied link opens the same build on another device.</p>
           </div>
         </div>
 
@@ -228,7 +238,7 @@
           <span class="step-no" aria-hidden="true">4</span>
           <div>
             <h2 id="step4-title">Download</h2>
-            <p class="sub">Your manual arrives as one PDF with a cover, a table of contents, bookmarks and page numbers.</p>
+            <p class="sub">Your manual arrives as one PDF. A PTS or sample build adds a cover, a table of contents, bookmarks and page numbers.</p>
           </div>
         </div>
 
@@ -275,7 +285,7 @@
             <span class="benefit-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h5M10 17h3"/></svg>
             </span>
-            <span><strong>One bookmarked PDF</strong><small>Cover, clickable contents, page numbers and a bookmark for every section.</small></span>
+            <span><strong>One PDF</strong><small>PTS and sample builds add a cover, clickable contents, page numbers and bookmarks.</small></span>
           </li>
         </ul>
       </section>

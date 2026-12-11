@@ -59,6 +59,7 @@
     pages: "Downloading manual pages",
     workshop: "Downloading manual pages",
     wiring: "Downloading wiring diagrams",
+    free: "Downloading the free manual",
     merge: "Building your PDF",
     done: "Finished",
   };
@@ -288,6 +289,7 @@
           DRAFT_KEY,
           JSON.stringify({
             title: str(el.titleInput && el.titleInput.value),
+            freePdfUrl: str(el.freeUrlInput && el.freeUrlInput.value),
             params: collectParams(),
             workshop: !!(el.optWorkshop && el.optWorkshop.checked),
             wiring: !!(el.optWiring && el.optWiring.checked),
@@ -316,6 +318,7 @@
     if (!draft || typeof draft !== "object") return;
     if (draft.params) fillParams(draft.params);
     if (draft.title) el.titleInput.value = draft.title;
+    if (typeof draft.freePdfUrl === "string") el.freeUrlInput.value = draft.freePdfUrl;
     state.titleTouched = false;
     if (typeof draft.workshop === "boolean") el.optWorkshop.checked = draft.workshop;
     if (typeof draft.wiring === "boolean") el.optWiring.checked = draft.wiring;
@@ -756,7 +759,7 @@
     el.againBtn.hidden = false;
     el.resultFilename.textContent = str(result.filename) || "manual.pdf";
     var bits = [];
-    if (result.pages) bits.push(result.pages + " pages");
+    if (result.pages) bits.push(result.pages === 1 ? "1 page" : result.pages + " pages");
     if (result.bytes) bits.push(fmtBytes(result.bytes));
     if (result.durationMs) bits.push(fmtDuration(result.durationMs));
     el.resultMeta.textContent = bits.join(" · ");
@@ -887,6 +890,27 @@
 
   function buildManual() {
     if (state.busy) return;
+    var freeUrl = str(el.freeUrlInput.value).trim();
+    if (freeUrl) {
+      if (!/^https?:\/\//i.test(freeUrl)) {
+        toast("Paste a full PDF link that starts with http:// or https://.", true);
+        el.freeUrlInput.focus();
+        return;
+      }
+      saveDraft();
+      prepareJob();
+      postJSON("/api/jobs", {
+        freePdfUrl: freeUrl,
+        options: { title: str(el.titleInput.value).trim() },
+      })
+        .then(function (res) {
+          if (!res.jobId) throw new Error("The server did not return a job id.");
+          startJob(res.jobId);
+        })
+        .catch(failStart);
+      return;
+    }
+
     var cookies = str(el.cookieInput.value).trim();
     var workshop = el.optWorkshop.checked;
     var wiring = el.optWiring.checked;
@@ -985,6 +1009,7 @@
     el.parseSummary = byId("parseSummary");
     el.parseWarnings = byId("parseWarnings");
     el.titleInput = byId("titleInput");
+    el.freeUrlInput = byId("freeUrlInput");
     el.optWorkshop = byId("optWorkshop");
     el.optWiring = byId("optWiring");
     el.buildBtn = byId("buildBtn");
@@ -1018,6 +1043,7 @@
       state.titleTouched = true;
       saveDraft();
     });
+    el.freeUrlInput.addEventListener("input", saveDraft);
     el.optWorkshop.addEventListener("change", saveDraft);
     el.optWiring.addEventListener("change", saveDraft);
     Array.prototype.forEach.call(el.formInputs, function (input) {
