@@ -15,6 +15,7 @@ import fetchTableOfContents, {
 } from "../src/wiring/fetchTableOfContents";
 import saveEntireWiring from "../src/wiring/saveEntireWiring";
 import saveStream, { sanitizeName } from "../src/utils";
+import { recordingDirFromEnv, writeRecordingMeta } from "../src/recordings";
 import {
   ENV_HEADLESS_BROWSER,
   ENV_USE_PROXY,
@@ -55,6 +56,17 @@ interface TransformedCookie {
 }
 
 const HEADLESS = ENV_HEADLESS_BROWSER;
+
+/** The browser is replaced in the replay test, so this seam is test-only. */
+export interface BuildRuntime {
+  launchBrowser: () => Promise<Browser>;
+  requiresChromium: boolean;
+}
+
+const productionRuntime: BuildRuntime = {
+  launchBrowser: () => launchBrowser(),
+  requiresChromium: true,
+};
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -473,7 +485,8 @@ async function finishBook(
 export async function runBuild(
   reporter: Reporter,
   dir: string,
-  options: BuildOptions
+  options: BuildOptions,
+  runtime: BuildRuntime = productionRuntime
 ): Promise<BuildOutput> {
   const startedAt = Date.now();
   const params = sanitizeParams(options.params);
@@ -491,8 +504,23 @@ export async function runBuild(
   });
   if (problems.length) throw new Error(problems.join(" "));
 
-  const status = chromiumStatus();
-  if (!status.ready) throw new Error(status.hint);
+  if (runtime.requiresChromium) {
+    const status = chromiumStatus();
+    if (!status.ready) throw new Error(status.hint);
+  }
+
+  const recordDir = recordingDirFromEnv();
+  if (recordDir) {
+    // No cookies or headers: only what the replay test needs.
+    await writeRecordingMeta(recordDir, {
+      title: options.title,
+      workshop: options.workshop,
+      wiring: options.wiring,
+      testConnection: options.testConnection,
+      params,
+      createdAt: new Date().toISOString(),
+    });
+  }
 
   await mkdir(join(dir, "pages"), { recursive: true });
 
@@ -502,7 +530,7 @@ export async function runBuild(
 
   reporter.progress("connect", 0, 0, "Opening a headless browser...");
 
-  const browser = await launchBrowser();
+  const browser = await runtime.launchBrowser();
   const inputs: PdfInput[] = [];
   let failedPages = 0;
 

@@ -1,6 +1,7 @@
 import axios from "axios";
 
 import { ENV_USE_PROXY, USER_AGENT } from "./constants";
+import { installRecorder, recordingDirFromEnv } from "./recordings";
 
 const client = axios.create({
   headers: {
@@ -24,5 +25,12 @@ const client = axios.create({
       }
     : false,
 });
+
+// A real session can save every response for a later replay test.
+const recordDir = recordingDirFromEnv();
+if (recordDir) {
+  installRecorder(client, recordDir);
+  console.log(`Saving PTS responses for replay in ${recordDir}`);
+}
 
 export default client;

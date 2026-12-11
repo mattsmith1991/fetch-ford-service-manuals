@@ -1,0 +1,674 @@
+import { strict as assert } from "assert";
+import { createServer } from "http";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "fs/promises";
+import { AddressInfo } from "net";
+import { tmpdir } from "os";
+import { join } from "path";
+import axios from "axios";
+import { PDFDocument } from "pdf-lib";
+import type { Browser } from "playwright";
+import client from "../src/client";
+import {
+  appendExchange,
+  installRecorder,
+  installReplay,
+  readRecordingMeta,
+} from "../src/recordings";
+import {
+  BuildOptions,
+  BuildRuntime,
+  Reporter,
+  runBuild,
+} from "../server/build";
+import { ManualParams, sanitizeParams } from "../server/parseRequest";
+
+/**
+ * Runs the live PTS build path against recorded responses, so `npm test`
+ * needs no subscription, cookies or Chromium.
+ *
+ * Use PTS_REPLAY_DIR to run against a real recording made with
+ * PTS_RECORD_DIR. Without it, the test builds a PTS-shaped sample recording
+ * in a temporary folder.
+ */
+
+const PTS = "https://www.fordservicecontent.com";
+const PTS_DEALER = "https://www.fordservicecontent.dealerconnection.com";
+const PTS_BASE = "https://www.fordtechservice.dealerconnection.com";
+const ENVIRONMENT = "prod_1_3_362022";
+const TEST_COOKIES =
+  "AKA_A2=a; ASP.NET_SessionId=b; bm_mi=c; bm_sv=d; Ford.TSO.PTSSuite=e; " +
+  "PERSISTENT=f; PREFERENCES=g; TPS%2DMEMBERSHIP=h; TPS%2DPERM=i";
+
+const TOC_HTML = `<!doctype html><html><body>
+<div id="imgCollapseTreeDiv"></div>
+<div id="wsm-tree" style="display:none"><ul class="tree">
+  <li><a data-for="DOC-1">General Information</a></li>
+  <li><span>Engine</span><ul>
+    <li><a data-for="DOC-2">Engine Removal</a></li>
+  </ul></li>
+</ul></div></body></html>`;
+
+const PAGE_HTML =
+  "<html><body><div><table><tbody><tr><td>nav</td><td>content</td></tr></tbody></table></div></body></html>";
+
+const SVG = `<svg xmlns="http://www.w3.org/2000/svg">
+<g id="Header"><text>Power Distribution</text></g>
+<rect width="100" height="50" fill="none" stroke="black"/>
+</svg>`;
+
+const WIRING_TOC = [
+  {
+    Type: "Page",
+    Number: "10",
+    Maintitle: "Power",
+    Page: "1",
+    Title: "Power Distribution",
+    Filename: "power",
+  },
+  {
+    Type: "BasicPage",
+    Number: "20",
+    Maintitle: "Basic",
+    Page: "1",
+    Title: "Specifications",
+    Filename: "specs",
+  },
+  {
+    Type: "Connectors",
+    Number: "30",
+    Maintitle: "Connector Views",
+    Page: "1",
+    Title: "Connector Views",
+    Filename: "connectors",
+  },
+  {
+    Type: "LocIndex",
+    Number: "40",
+    Maintitle: "Locations",
+    Page: "1",
+    Title: "Connector Locations",
+    Filename: "locations",
+  },
+];
+
+function sampleParams(): ManualParams {
+  return sanitizeParams({
+    workshop: {
+      vehicleId: "12345",
+      modelYear: "2022",
+      book: "WSLL",
+      bookTitle: "F-150",
+      booktype: "ody",
+      country: "US",
+      WiringBookCode: "WSL",
+      WiringBookTitle: "F-150 Wiring",
+    },
+    wiring: {
+      environment: ENVIRONMENT,
+      bookType: "svg",
+      languageCode: "ENUSA",
+    },
+  });
+}
+
+function urlWith(base: string, query: { [key: string]: string }): string {
+  const url = new URL(base);
+  for (const [key, value] of Object.entries(query)) {
+    url.searchParams.set(key, value);
+  }
+  return url.toString();
+}
+
+async function onePagePdf(): Promise<Buffer> {
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  return Buffer.from(await doc.save());
+}
+
+/**
+ * The browser is not installed in every test environment, so the replay uses
+ * this page. It makes a one-page PDF for every print, and pretends the
+ * connection check signed in to PTS.
+ */
+function fakeRuntime(pdf: Buffer): BuildRuntime {
+  const page: any = {
+    currentUrl: "about:blank",
+    async goto(url: string) {
+      this.currentUrl = url;
+      return null;
+    },
+    url() {
+      return this.currentUrl;
+    },
+    async route() {
+      // no request interception in replay
+    },
+    async setContent() {
+      // the recorded HTML is not rendered here
+    },
+    async evaluate() {
+      return undefined;
+    },
+    async pdf(options: { path: string }) {
+      await writeFile(options.path, pdf);
+    },
+    async waitForSelector() {
+      return null;
+    },
+    async waitForLoadState() {
+      return undefined;
+    },
+    async waitForTimeout() {
+      return undefined;
+    },
+    async close() {
+      return undefined;
+    },
+  };
+
+  const context: any = {
+    async route() {
+      return undefined;
+    },
+    async addCookies() {
+      return undefined;
+    },
+    async newPage() {
+      return page;
+    },
+    async close() {
+      return undefined;
+    },
+  };
+
+  const browser: any = {
+    async newContext() {
+      return context;
+    },
+    async close() {
+      return undefined;
+    },
+  };
+
+  return {
+    requiresChromium: false,
+    async launchBrowser() {
+      return browser as Browser;
+    },
+  };
+}
+
+/** Write a small PTS-shaped recording: two workshop pages and wiring. */
+async function writeSampleRecording(
+  dir: string,
+  params: ManualParams,
+  pdf: Buffer
+): Promise<void> {
+  const ws = params.workshop;
+  const wiring = params.wiring;
+  const fromPageBase = PTS_BASE;
+
+  const workshopUrl = urlWith(
+    `${PTS}/Ford_Content/PublicationRuntimeRefreshPTS//publication/${ENVIRONMENT}/TreeAndCover/workshop/33/~WS8B/${ws.vehicleId}`,
+    { bookTitle: ws.bookTitle, WiringBookTitle: ws.WiringBookTitle }
+  );
+  await appendExchange(dir, {
+    method: "POST",
+    url: workshopUrl,
+    status: 200,
+    contentType: "text/html",
+    body: TOC_HTML,
+  });
+
+  for (const docId of ["DOC-1", "DOC-2"]) {
+    await appendExchange(dir, {
+      method: "POST",
+      url: `${PTS}/Ford_Content/PublicationRuntimeRefreshPTS//publication/Proc?environment=${ENVIRONMENT}`,
+      status: 200,
+      contentType: "text/html",
+      body: PAGE_HTML,
+      requestBody: `searchNumber=${docId}`,
+    });
+  }
+
+  const wiringTocUrl = urlWith(
+    `${PTS}/Ford_Content/PublicationRuntimeRefreshPTS//wiring/TableofContent`,
+    {
+      environment: wiring.environment,
+      book: ws.WiringBookCode,
+      bookType: wiring.bookType,
+      contentmarket: ws.contentmarket,
+      contentlanguage: ws.contentlanguage,
+      languageCode: ws.languageOdysseyCode,
+      fromPageBase,
+    }
+  );
+  await appendExchange(dir, {
+    method: "GET",
+    url: wiringTocUrl,
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify(WIRING_TOC),
+  });
+
+  const pageListBase = `${PTS}/Ford_Content/PublicationRuntimeRefreshPTS//wiring/PageList`;
+  const pageListQuery = {
+    environment: wiring.environment,
+    book: ws.WiringBookCode,
+    bookType: wiring.bookType,
+    contentmarket: ws.contentmarket,
+    contentlanguage: ws.contentlanguage,
+    languageCode: ws.languageOdysseyCode,
+    vehicleId: ws.vehicleId,
+    country: ws.country,
+    fromPageBase,
+  };
+
+  await appendExchange(dir, {
+    method: "GET",
+    url: urlWith(pageListBase, {
+      ...pageListQuery,
+      cell: "10",
+      title: "Power Distribution",
+      page: "1",
+    }),
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify(["1"]),
+  });
+
+  await appendExchange(dir, {
+    method: "GET",
+    url: `${PTS_DEALER}/ford_content/PublicationRuntimeRefreshPTS/wiring/svg/${
+      wiring.environment
+    }/${ws.vehicleId}/~W${ws.WiringBookCode}/${
+      ws.languageOdysseyCode
+    }/svg/10/0/1.svg?fromPageBase=${encodeURIComponent(fromPageBase)}`,
+    status: 200,
+    contentType: "image/svg+xml",
+    body: SVG,
+  });
+
+  await appendExchange(dir, {
+    method: "GET",
+    url: urlWith(pageListBase, {
+      ...pageListQuery,
+      cell: "20",
+      title: "Specifications",
+      page: "1",
+    }),
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify([{ Value: "1", Text: "BP-1" }]),
+  });
+
+  await appendExchange(dir, {
+    method: "GET",
+    url: `${PTS}/Ford_Content/pubs/content/~W${ws.WiringBookCode}/~MUS~LEN/BP-1.pdf`,
+    status: 200,
+    contentType: "application/pdf",
+    body: pdf,
+  });
+
+  await appendExchange(dir, {
+    method: "GET",
+    url: urlWith(
+      `${PTS}/Ford_Content/PublicationRuntimeRefreshPTS//wiring/GetConnectorList`,
+      {
+        environment: wiring.environment,
+        book: ws.WiringBookCode,
+        bookType: wiring.bookType,
+        contentmarket: ws.contentmarket,
+        contentlanguage: ws.contentlanguage,
+        languageCode: ws.languageOdysseyCode,
+        vehicleId: ws.vehicleId,
+        country: ws.country,
+        fromPageBase,
+      }
+    ),
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify([
+      {
+        Name: "C1147",
+        qual: null,
+        Desc: "Body control module",
+        FaceView: "C1147_1",
+      },
+    ]),
+  });
+
+  const locIndexBase = `${PTS}/Ford_Content/PublicationRuntimeRefreshPTS//wiring/GetComponentType`;
+  const locIndexQuery = {
+    environment: wiring.environment,
+    book: ws.WiringBookCode,
+    bookType: wiring.bookType,
+    cell: "40",
+    languageCode: ws.languageOdysseyCode,
+    fromPageBase,
+  };
+  for (const componentType of [
+    "COMPONENT",
+    "CONNECTOR",
+    "SPLICE",
+    "GROUND",
+    "HARNESS",
+  ]) {
+    await appendExchange(dir, {
+      method: "GET",
+      url: urlWith(locIndexBase, { ...locIndexQuery, componentType }),
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(
+        componentType === "COMPONENT"
+          ? [
+              {
+                Conn: null,
+                Item: "C1147",
+                From: "C1147",
+                Fromitem: "C1147",
+                GridRef: "A1",
+                LocationDesc: "Behind the glove box",
+                Page: 1,
+                Qual: "",
+              },
+            ]
+          : []
+      ),
+    });
+  }
+}
+
+/** Read the build inputs the recorder saved, as the PTS_REPLAY_DIR run does. */
+function replayFromEnv(): {
+  recordingDir: string;
+  params: ManualParams;
+  options: BuildOptions;
+} {
+  const dir = process.env.PTS_REPLAY_DIR;
+  assert.ok(dir, "PTS_REPLAY_DIR is not set");
+
+  const meta = readRecordingMeta(dir);
+  assert.ok(
+    meta,
+    "PTS_REPLAY_DIR has no meta.json. Record a build with PTS_RECORD_DIR first."
+  );
+
+  const params = sanitizeParams(meta.params);
+  return {
+    recordingDir: dir,
+    params,
+    options: {
+      cookies: TEST_COOKIES,
+      params,
+      workshop: meta.workshop,
+      wiring: meta.wiring,
+      testConnection: meta.testConnection,
+      title: meta.title || "Replay Check",
+    },
+  };
+}
+
+async function main() {
+  const projectDir = process.cwd();
+  const root = await mkdtemp(join(tmpdir(), "pts-replay-"));
+  const jobDir = join(root, "job");
+  await mkdir(jobDir, { recursive: true });
+
+  const logs: string[] = [];
+  const reporter: Reporter = {
+    log(level, message) {
+      logs.push(`${level}: ${message}`);
+    },
+    progress() {
+      // progress is checked by the PDF result
+    },
+  };
+
+  try {
+    const pdf = await onePagePdf();
+    const external = process.env.PTS_REPLAY_DIR;
+    let recordingDir = join(root, "recording");
+    let params = sampleParams();
+    let options: BuildOptions = {
+      cookies: TEST_COOKIES,
+      params,
+      workshop: true,
+      wiring: true,
+      testConnection: true,
+      title: "Replay Check",
+    };
+
+    if (external) {
+      const replay = replayFromEnv();
+      recordingDir = replay.recordingDir;
+      params = replay.params;
+      options = replay.options;
+    } else {
+      await writeSampleRecording(recordingDir, params, pdf);
+    }
+
+    const recording = installReplay(client, recordingDir);
+    assert.ok(recording.total > 0, "the PTS recording is empty");
+
+    const out = await runBuild(reporter, jobDir, options, fakeRuntime(pdf));
+
+    const merged = await PDFDocument.load(
+      await readFile(join(jobDir, "manual.pdf"))
+    );
+    assert.equal(
+      merged.getPageCount(),
+      out.pages,
+      "the merged PDF on disk has the wrong page count"
+    );
+    assert.ok(out.pages > 2, "the replayed build produced no content");
+    assert.ok(
+      logs.some((line) => line === `info: Merged PDF has ${out.pages} pages.`),
+      "the build did not merge the pages"
+    );
+
+    let wiringFiles: string[] = [];
+    if (external) {
+      // A real recording has real page counts and titles. Check the shape,
+      // not the sample values.
+      assert.ok(recording.total > 0, "the PTS recording is empty");
+    } else {
+      assert.equal(out.failedPages, 0, "the live path skipped a page");
+      assert.equal(out.pages, 7, "the merged PDF has the wrong page count");
+      assert.match(out.filename, /Replay Check\.pdf$/);
+
+      const toc = JSON.parse(await readFile(join(jobDir, "toc.json"), "utf8"));
+      assert.ok(toc["General Information"], "the workshop tree lost a page");
+      assert.ok(
+        toc.Engine["Engine Removal"],
+        "the nested workshop tree lost a page"
+      );
+
+      wiringFiles = await readdir(join(jobDir, "Wiring", "Power Distribution"));
+      assert.ok(
+        wiringFiles.includes("1 Power Distribution.pdf"),
+        "the wiring page PDF is missing"
+      );
+
+      const connectorFiles = await readdir(
+        join(jobDir, "Wiring", "Connector Views")
+      );
+      assert.ok(
+        connectorFiles.includes("Body control module - C1147.pdf"),
+        "the connector PDF is missing"
+      );
+      assert.ok(
+        connectorFiles.includes("Connectors.csv"),
+        "the connector location list is missing"
+      );
+
+      assert.ok(
+        logs.some((line) => line === "info: Found 2 workshop pages."),
+        "the build did not read the workshop tree"
+      );
+    }
+
+    /* --------- a recorded build keeps its inputs for replay ---------- */
+
+    const savedRecordDir = process.env.PTS_RECORD_DIR;
+    const savedReplayDir = process.env.PTS_REPLAY_DIR;
+    const metaDir = join(root, "meta");
+    const recordedTitle = "Meta Round Trip";
+
+    try {
+      process.env.PTS_RECORD_DIR = metaDir;
+      // Fresh cursors: this build reads the same recording again.
+      installReplay(client, recordingDir);
+      const recordedOut = await runBuild(
+        reporter,
+        join(root, "meta-job"),
+        { ...options, title: recordedTitle },
+        fakeRuntime(pdf)
+      );
+      assert.ok(
+        recordedOut.pages > 2,
+        "the recorded build produced no content"
+      );
+    } finally {
+      if (savedRecordDir === undefined) delete process.env.PTS_RECORD_DIR;
+      else process.env.PTS_RECORD_DIR = savedRecordDir;
+    }
+
+    const meta = readRecordingMeta(metaDir);
+    assert.ok(meta, "a build with PTS_RECORD_DIR did not write meta.json");
+    assert.equal(meta.title, recordedTitle, "meta.json lost the title");
+    assert.equal(
+      meta.workshop,
+      options.workshop,
+      "meta.json lost the workshop option"
+    );
+    assert.equal(
+      meta.wiring,
+      options.wiring,
+      "meta.json lost the wiring option"
+    );
+    assert.equal(
+      meta.testConnection,
+      options.testConnection,
+      "meta.json lost the connection option"
+    );
+    assert.deepEqual(meta.params, params, "meta.json lost a parameter");
+
+    try {
+      process.env.PTS_REPLAY_DIR = metaDir;
+      const replay = replayFromEnv();
+      assert.equal(
+        replay.options.title,
+        recordedTitle,
+        "the replay lost the title"
+      );
+      assert.equal(
+        replay.options.workshop,
+        options.workshop,
+        "the replay lost the workshop option"
+      );
+      assert.equal(
+        replay.options.wiring,
+        options.wiring,
+        "the replay lost the wiring option"
+      );
+      assert.equal(
+        replay.options.testConnection,
+        options.testConnection,
+        "the replay lost the connection option"
+      );
+      assert.deepEqual(replay.params, params, "the replay changed a parameter");
+      console.log(
+        "PTS RECORDING META OK (title, params and options round-trip)"
+      );
+    } finally {
+      if (savedReplayDir === undefined) delete process.env.PTS_REPLAY_DIR;
+      else process.env.PTS_REPLAY_DIR = savedReplayDir;
+    }
+
+    /* ---------------- recorder hook: record, then replay ---------------- */
+
+    const recordDir = join(root, "recorded");
+    let calls = 0;
+    const local = createServer((req, res) => {
+      calls++;
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true, path: req.url }));
+    });
+    await new Promise<void>((resolve) => local.listen(0, "127.0.0.1", resolve));
+    const port = (local.address() as AddressInfo).port;
+    const url = `http://127.0.0.1:${port}/api/check?book=WSLL`;
+
+    const recorder = axios.create();
+    installRecorder(recorder, recordDir);
+    const recorded = await recorder.get(url);
+    assert.equal(recorded.data.ok, true, "the recorder lost the response");
+    await new Promise<void>((resolve) => local.close(() => resolve()));
+
+    const replayer = axios.create();
+    installReplay(replayer, recordDir);
+    const replayed = await replayer.get(url);
+    assert.deepEqual(
+      replayed.data,
+      { ok: true, path: "/api/check?book=WSLL" },
+      "the replay did not return the recorded response"
+    );
+    assert.equal(calls, 1, "the replay made a network call");
+
+    /* -------- the recorder still gives the build a PDF stream -------- */
+
+    const streamServer = createServer((req, res) => {
+      res.writeHead(200, { "content-type": "application/pdf" });
+      res.end(pdf);
+    });
+    await new Promise<void>((resolve) =>
+      streamServer.listen(0, "127.0.0.1", resolve)
+    );
+    const streamPort = (streamServer.address() as AddressInfo).port;
+    const streamUrl = `http://127.0.0.1:${streamPort}/page.pdf`;
+
+    const streamRecorder = axios.create();
+    installRecorder(streamRecorder, recordDir);
+    const streamed = await streamRecorder.get(streamUrl, {
+      responseType: "stream",
+    });
+    const streamChunks: Buffer[] = [];
+    for await (const chunk of streamed.data) {
+      streamChunks.push(Buffer.from(chunk));
+    }
+    assert.ok(
+      Buffer.concat(streamChunks).equals(pdf),
+      "the recorder broke the PDF stream"
+    );
+    await new Promise<void>((resolve) => streamServer.close(() => resolve()));
+
+    const streamReplay = axios.create();
+    installReplay(streamReplay, recordDir);
+    const replayedStream = await streamReplay.get(streamUrl, {
+      responseType: "stream",
+    });
+    const replayChunks: Buffer[] = [];
+    for await (const chunk of replayedStream.data) {
+      replayChunks.push(Buffer.from(chunk));
+    }
+    assert.ok(
+      Buffer.concat(replayChunks).equals(pdf),
+      "the replay broke the PDF stream"
+    );
+
+    console.log(
+      `PTS REPLAY OK (${recording.total} responses, ${out.pages} pages` +
+        (external
+          ? ", real recording)"
+          : `, ${wiringFiles.length} wiring files)`)
+    );
+  } finally {
+    process.chdir(projectDir);
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+});

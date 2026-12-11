@@ -124,7 +124,7 @@ See the old instructions in the repo history for how to collect
 
 ```bash
 npm run typecheck   # TypeScript, strict
-npm test            # PDF bookmarks, contents rows, saved-PDF downloads
+npm test            # PDF bookmarks, saved-PDF downloads, replayed live build
 npm run format      # Prettier
 ```
 
@@ -134,5 +134,23 @@ npm run format      # Prettier
 - `server/parseRequest.ts` — cURL/form parsing and parameter validation.
 - `src/` — the original PTS downloader (workshop, wiring, pre-2003).
 - `app/` — static frontend (no build step).
+
+### Replay the live PTS path
+
+`npm test` runs the live build path against recorded PTS responses. It needs
+no subscription, cookies or Chromium. The test builds a small PTS-shaped sample
+recording.
+
+To check a real build, record one session, then replay it:
+
+```bash
+PTS_RECORD_DIR=.recordings/f150 npm start
+# Build a manual, then stop the server.
+PTS_REPLAY_DIR=.recordings/f150 npm test
+```
+
+A recording holds the manual text and the build parameters, but no cookies.
+`.recordings/` is ignored by git. Keep a recording private. The replay replaces
+the browser, so page rendering is not checked.
 
 MIT licensed.
