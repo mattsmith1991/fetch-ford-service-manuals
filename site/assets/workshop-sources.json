@@ -1,0 +1,28 @@
+{
+  "sources": [
+    {
+      "id": "allcarmanuals",
+      "name": "AllCarManuals.com",
+      "pageUrl": "https://www.allcarmanuals.com/models-Ford.html",
+      "note": "Downloads come from AllCarManuals.com. Their limit is 3 manuals per visitor. The download may open in a new tab; our site stays open.",
+      "termsUrl": "https://www.allcarmanuals.com/disclaimer.html",
+      "termsLabel": "Their terms"
+    },
+    {
+      "id": "lemon",
+      "name": "LEMON Manuals",
+      "pageUrl": "https://lemon-manuals.la/Ford/",
+      "note": "Pick a Ford vehicle, open its page, then type \"human\" to download the ZIP. The file downloads in this panel.",
+      "termsUrl": "https://lemon-manuals.la/about.html",
+      "termsLabel": "About LEMON"
+    },
+    {
+      "id": "carmanualshub",
+      "name": "Car Manuals Hub",
+      "pageUrl": "https://carmanualshub.com/ford-workshop-repair-manual/",
+      "note": "RAR workshop manuals download in this panel. PDF files open in a new tab.",
+      "termsUrl": "https://carmanualshub.com/contact-us/",
+      "termsLabel": "Contact"
+    }
+  ]
+}
