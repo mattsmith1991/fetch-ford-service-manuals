@@ -1,5 +1,5 @@
 import { Browser, BrowserContext, Page, chromium } from "playwright";
-import { mkdir, stat, writeFile } from "fs/promises";
+import { mkdir, rm, stat, writeFile } from "fs/promises";
 import { existsSync } from "fs";
 import { join } from "path";
 
@@ -27,7 +27,12 @@ import {
   SEC_CH_UA,
   USER_AGENT,
 } from "../src/constants";
-import { createSampleSections, mergeManualPdfs, PdfInput } from "./pdf";
+import {
+  countInputPages,
+  createSampleSections,
+  mergeManualPdfs,
+  PdfInput,
+} from "./pdf";
 import {
   ManualParams,
   describeManual,
@@ -61,6 +66,16 @@ interface TransformedCookie {
 }
 
 const HEADLESS = ENV_HEADLESS_BROWSER;
+
+/** The most pages one manual may hold. `/api/status` reports this cap. */
+export const MAX_PAGES = 8000;
+
+function overPageLimit(pages: number): Error {
+  return new Error(
+    `This manual needs ${pages} pages. The limit is ${MAX_PAGES} pages. ` +
+      "Build a smaller book, or split the workshop manual and the wiring diagrams."
+  );
+}
 
 /** The browser is replaced in the replay test, so this seam is test-only. */
 export interface BuildRuntime {
@@ -262,6 +277,9 @@ async function downloadModernWorkshop(
   }
 
   const total = leaves.length;
+  if (inputs.length + total > MAX_PAGES) {
+    throw overPageLimit(inputs.length + total);
+  }
   reporter.log("info", `Found ${total} workshop pages.`);
 
   let failed = 0;
@@ -352,6 +370,9 @@ async function downloadPre2003Workshop(
   }
 
   const total = documents.length;
+  if (inputs.length + total > MAX_PAGES) {
+    throw overPageLimit(inputs.length + total);
+  }
   reporter.log("info", `Found ${total} workshop documents.`);
 
   let failed = 0;
@@ -449,6 +470,13 @@ async function finishBook(
     );
   }
 
+  // A TOC entry is not a page: one entry can make many pages, and some make
+  // none. Count the real pages before the merge, so the cap is never guessed.
+  const realPages = await countInputPages(inputs);
+  if (realPages > MAX_PAGES) {
+    throw overPageLimit(realPages);
+  }
+
   reporter.progress(
     "merge",
     0,
@@ -473,6 +501,12 @@ async function finishBook(
     subtitle: [subject, scope].filter(Boolean).join(" - "),
     note: "Downloaded for personal use. Ford service manual content is copyright Ford Motor Company. Do not share this file.",
   });
+
+  if (pages > MAX_PAGES) {
+    // Do not keep a manual that is over the cap.
+    await rm(outPath, { force: true });
+    throw overPageLimit(pages);
+  }
 
   const info = await stat(outPath);
   reporter.log("info", `Merged PDF has ${pages} pages.`);

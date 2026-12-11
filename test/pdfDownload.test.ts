@@ -7,6 +7,7 @@ import { join } from "path";
 import { PDFDocument } from "pdf-lib";
 import { Job, jobs } from "../server/jobs";
 import { server } from "../server/index";
+import { MAX_PAGES } from "../server/build";
 
 /**
  * Guards the saved-PDF download fallback: an old job folder must still serve
@@ -68,6 +69,16 @@ async function main() {
   try {
     const manual = await samplePdf();
     const jobsDir = join(root, ".jobs");
+
+    /* --------------------- status reports the page cap ------------------- */
+
+    const status = await get("/api/status");
+    assert.equal(status.status, 200, "the status route did not answer");
+    assert.equal(
+      JSON.parse(status.body.toString("utf8")).maxPages,
+      MAX_PAGES,
+      "the status page limit does not match the build"
+    );
 
     /* ------------------- old job folder, not in memory ------------------- */
 
@@ -177,7 +188,7 @@ async function main() {
     );
 
     console.log(
-      "PDF DOWNLOAD FALLBACK OK (old folder 200, PDF only 200, running build 404, missing job 404)"
+      "PDF DOWNLOAD FALLBACK OK (status cap 8000, old folder 200, PDF only 200, running build 404, missing job 404)"
     );
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));

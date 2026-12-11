@@ -403,6 +403,21 @@ export async function mergeManualPdfs(
   return { pages: out.getPageCount() + skipped * 0 };
 }
 
+/** Real pages in every input that can be read. A bad file adds no pages. */
+export async function countInputPages(inputs: PdfInput[]): Promise<number> {
+  let pages = 0;
+  for (const input of inputs) {
+    try {
+      const bytes = await readFile(input.path);
+      const source = await PDFDocument.load(bytes, { ignoreEncryption: true });
+      pages += source.getPageCount();
+    } catch {
+      // mergeManualPdfs skips the same file, so it adds no pages.
+    }
+  }
+  return pages;
+}
+
 /* ------------------------------- sample book ------------------------------ */
 
 interface SampleSection {

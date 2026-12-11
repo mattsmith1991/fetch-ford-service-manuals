@@ -14,7 +14,13 @@ import {
   startJob,
   storedPdf,
 } from "./jobs";
-import { chromiumStatus, runBuild, runDemo, testPtsConnection } from "./build";
+import {
+  MAX_PAGES,
+  chromiumStatus,
+  runBuild,
+  runDemo,
+  testPtsConnection,
+} from "./build";
 import { parseRequestText, sanitizeParams, validateJob } from "./parseRequest";
 
 const PORT = parseInt(process.env.PORT || "3000", 10);
@@ -210,7 +216,7 @@ export const server = createServer(async (req, res) => {
         version: "2.0.0",
         playwrightReady: status.ready,
         chromiumHint: status.hint,
-        maxPages: 8000,
+        maxPages: MAX_PAGES,
       });
     }
 

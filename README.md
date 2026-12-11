@@ -78,9 +78,10 @@ the saved PDF from that folder, so a copied link still works after 25 newer
 builds or a server restart. Cookies are only kept in memory for the build and
 are never written to disk.
 
-A very large manual (thousands of pages) can need a lot of memory while it
-merges. If a build fails at the merge step, build the workshop manual and the
-wiring diagrams separately.
+One manual can have at most 8000 pages, the `maxPages` value in `/api/status`.
+The build stops a known catalogue that is already over the cap, counts the real
+pages before it merges, and removes a merged PDF that is still too large. For a
+bigger book, build the workshop manual and the wiring diagrams separately.
 
 ## API
 
@@ -88,7 +89,7 @@ The UI uses a small JSON API, so you can script it too:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/status` | Engine and Chromium status |
+| `GET` | `/api/status` | Engine status and the page limit |
 | `POST` | `/api/connection/test` | `{cookies}` — check the PTS session |
 | `POST` | `/api/request/parse` | `{text}` — read a pasted cURL or form body |
 | `POST` | `/api/jobs` | Start a build (cookies, params, options) |
@@ -116,8 +117,8 @@ See the old instructions in the repo history for how to collect
   or Chromium; in Firefox, turn on *Raw* before you copy.
 - **"The workshop table of contents is empty"** — the vehicle parameters are
   wrong or the subscription has expired. Test the connection first.
-- **A build runs out of memory on a huge manual** — limit the build to the
-  workshop manual, or to the wiring diagrams, and download the two parts
+- **A build is over the page limit or runs out of memory** — one manual can
+  have 8000 pages. Build the workshop manual and the wiring diagrams
   separately.
 
 ## Development
