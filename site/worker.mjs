@@ -2,7 +2,7 @@ import catalog from "./catalog.mjs";
 
 const READER_BASE = "https://r.jina.ai/";
 const PDF_LINK =
-  /https?:\/\/(?:www\.)?fordservicecontent\.com\/Ford_Content\/Catalog\/owner_information\/[^\s)"'<>]+\.pdf/gi;
+  /https?:\/\/(?:www\.)?fordservicecontent\.com\/[^\s)"'<>]+\.pdf/gi;
 const CACHE_LIMIT = 100;
 
 const cache = new Map();
@@ -76,21 +76,13 @@ function parseOwnerManualPage(text) {
     const rest = text.slice(heading.index + heading[0].length);
     const next = /^##\s+/m.exec(rest);
     const section = next ? rest.slice(0, next.index) : rest;
-    const links = pdfLinks(section);
+    const links = pdfLinks(section).filter((url) => !isBadPdf(url));
+    const good = links.find((url) => isGoodPdf(url));
+    if (good) return good;
     if (links.length) return links[0];
   }
 
-  const all = pdfLinks(text);
-  const owner = all.find((url) =>
-    /(?:^|[_-])(?:om|owner[_-]?s?[_-]?manual)(?:[_-]|\.|$)/i.test(url)
-  );
-  if (owner) return owner;
-  return (
-    all.find(
-      (url) =>
-        !/(?:warranty|_wg_|_wty_|quick|_qrg_|certification|_rfcl_)/i.test(url)
-    ) || null
-  );
+  return pdfLinks(text).find((url) => isGoodPdf(url) && !isBadPdf(url)) || null;
 }
 
 function readerError(status) {
@@ -125,13 +117,15 @@ function cleanPdfUrl(raw) {
 
 function isBadPdf(url) {
   const name = url.split("/").pop() || "";
-  return /supplement|warranty|quick|tire|safety|roadside|maintenance|natural.?gas|ngn|rq\d/i.test(
+  return /supplement|warranty|quick|tire|safety|roadside|maintenance|natural.?gas|ngn|rq\d|consumer|mfm|user.?guide/i.test(
     name
   );
 }
 
 function isGoodPdf(url) {
-  return /owner.?manual|owners.?manual|_om_|og\d/i.test(url);
+  return /owner.?manual|owners.?manual|_om_|-om-|og\d|\d{2}[a-z]{2,5}om\d/i.test(
+    url
+  );
 }
 
 /** The Ford owner's manual PDF from the page HTML. */
@@ -157,9 +151,14 @@ function parseOwnerManualHtml(html) {
     !/supplement|warranty|quick|tire|safety|roadside|maintenance|guide/i.test(
       label
     );
-  const owner = anchors.find(
-    (anchor) => isOwner(anchor.label) && !isBadPdf(anchor.href)
-  );
+  const owner =
+    anchors.find(
+      (anchor) =>
+        isOwner(anchor.label) &&
+        isGoodPdf(anchor.href) &&
+        !isBadPdf(anchor.href)
+    ) ||
+    anchors.find((anchor) => isOwner(anchor.label) && !isBadPdf(anchor.href));
   if (owner) return owner.href;
 
   const byFile = anchors.find(
@@ -208,29 +207,33 @@ async function findOwnerManual(year, model, env) {
   // Ford's public page has the PDF links in its HTML. Cloudflare can read it
   // directly, so try that first. This avoids the shared reader limit.
   let url = null;
-  let directOk = false;
-  try {
-    const page = await fetch(pageUrl, {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
-        Accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9",
-      },
-      redirect: "follow",
-    });
-    if (page.ok) {
-      directOk = true;
-      url = parseOwnerManualHtml(await page.text());
+  for (let attempt = 0; attempt < 2 && !url; attempt++) {
+    if (attempt > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 700));
     }
-  } catch {
-    /* fall back to Jina Reader */
+    try {
+      const page = await fetch(pageUrl, {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+          Accept:
+            "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+          "Accept-Language": "en-US,en;q=0.9",
+        },
+        redirect: "follow",
+      });
+      if (page.ok) {
+        url = parseOwnerManualHtml(await page.text());
+      }
+    } catch {
+      /* try again, then fall back to Jina Reader */
+    }
   }
 
-  // Fallback: Jina Reader, for when Ford blocks the direct page.
-  // If Ford answered but has no PDF, do not call the reader.
-  if (!url && !directOk) {
+  // Fallback: Jina Reader. Recent Ford pages load the manual list with
+  // JavaScript, so the direct HTML can be only an app shell with no PDF.
+  // The reader renders the page and finds the link.
+  if (!url) {
     const readerUrl = READER_BASE + pageUrl;
     const headers = {
       Accept: "text/plain",
